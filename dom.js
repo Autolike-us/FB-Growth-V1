@@ -100,6 +100,22 @@ const D=globalThis.AuroraDOM={
   const out=cands.map(o=>{let box=o.row;for(let p=o.row.parentElement,i=0;p&&p!==document.body&&i<14;p=p.parentElement,i++){if(cands.some(x=>x!==o&&p.contains(x.row)))break;if(p.matches('[role="feed"],[role="main"],main'))break;box=p;if(p.matches('[role="article"]'))break;}return{...o,box};});
   return out.filter(o=>this.visible(o.row)).sort((a,b)=>a.row.getBoundingClientRect().top-b.row.getBoundingClientRect().top);
  },
+ // An advert in the home feed: "Ad" or "Sponsored" in the post's header. Facebook sometimes draws that word with separate, shuffled or hidden letters, so read it the way the eye does.
+ isAd(box){
+  if(!box)return false;const AD=/^(ad|sponsored|publicidad|patrocinado|anuncio|sponsorisé|publicité)$/i,top=box.getBoundingClientRect().top;
+  const clean=t=>String(t||'').replace(/[\u200b-\u200f\u2060\ufeff\u034f]/g,'').replace(/[·•\s]+/g,' ').trim();
+  if([...box.querySelectorAll('a[href*="/ads/about"]')].some(e=>this.visible(e)))return true;
+  const drawn=e=>{const r=e.getBoundingClientRect(),out=[];const w=document.createTreeWalker(e,NodeFilter.SHOW_TEXT);for(let n;(n=w.nextNode());){const p=n.parentElement,cs=getComputedStyle(p);if(cs.display==='none'||cs.visibility==='hidden'||cs.opacity==='0')continue;for(let i=0;i<n.data.length;i++){const g=document.createRange();g.setStart(n,i);g.setEnd(n,i+1);const q=g.getBoundingClientRect();if(q.width&&q.top<r.bottom-1&&q.bottom>r.top+1&&q.left>=r.left-1&&q.right<=r.right+1)out.push([q.left,n.data[i]]);}}return out.sort((a,b)=>a[0]-b[0]).map(x=>x[1]).join('');};
+  for(const e of box.querySelectorAll('a,span,use')){
+   if(e.closest('[data-ad-preview="message"],[data-ad-comet-preview="message"],[aria-label*="Comment by" i],h2,h3,h4'))continue;
+   const r=e.getBoundingClientRect();if(r.top-top>130||(e.localName!=='use'&&!this.visible(e)))continue;
+   if(e.localName==='use'){const id=(e.getAttribute('href')||e.getAttribute('xlink:href')||'').replace(/^#/,'');if(id&&AD.test(clean(document.getElementById(id)?.textContent)))return true;continue;}
+   const named=[e.getAttribute('aria-label'),...(e.getAttribute('aria-labelledby')||'').split(/\s+/).filter(Boolean).map(id=>document.getElementById(id)?.textContent)];
+   if([e.innerText,...named].some(t=>AD.test(clean(t))))return true;
+   if(e.localName==='a'&&e.childElementCount&&e.textContent.length<120&&AD.test(clean(drawn(e))))return true;
+  }
+  return false;
+ },
  rowKey(o){
   if(this.keys?.has(o.row))return this.keys.get(o.row);
   const link=[...o.box.querySelectorAll('a[href]')].filter(l=>!l.closest('[aria-label*="Comment by" i],[data-testid*="comment" i]')).map(l=>S.postURL(l.href)).find(Boolean);

@@ -16,7 +16,9 @@ const APPROVAL=/(posts?|content|submissions?)[^.\n]{0,50}\b(must|need(?:s)?|have
 function readRules(){
  const text=document.body.innerText||'';const at=text.search(/group rules/i),approval=APPROVAL.test(text)||APPROVAL_ES.test(text);
  if(at<0)return{found:false,blocked:false,reason:'',approval};
- const block=text.slice(at,at+4000),own=block.split('\n').find(l=>banIn(l)&&/promo|advertis|selling|solicit|business|publici|anunci|vend|venta|comercial/i.test(l)),m=banIn(own||block);
+ const block=text.slice(at,at+4000),bans=block.split('\n').filter(l=>banIn(l)),
+  // Several rules can match: quote the one about promotion itself before one about selling a particular thing.
+  own=bans.find(l=>/promo|advertis|publici|anunci/i.test(l))||bans.find(l=>/selling|solicit|business|vend|venta|comercial/i.test(l)),m=banIn(own||block);
  return{found:true,blocked:!!m,reason:m?norm((own||block).slice(Math.max(0,m.index-20),m.index+m[0].length+40)).slice(0,160):'',approval};
 }
 /* What Aurora has learned about each group, shown as chips and filters in the studio (promoBan, approval). */
@@ -278,6 +280,7 @@ async function recordShare(s,key,o){
 }
 // What a reel or post says about itself on its own page: its caption, its date and who can see it ("Shared with Public").
 const mid=e=>{const r=e.getBoundingClientRect();return Math.hypot(r.left+r.width/2-innerWidth/2,r.top+r.height/2-innerHeight/2);};
+const DATE=/^(just now|yesterday.*|\d{1,2} ?(m|h|d|w|y|mins?|hrs?|hours?|days?|weeks?|years?)|(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]* \d{1,2}(, \d{4})?( at .*)?)$/i;
 function itemInfo(){
  const free=e=>D.visible(e)&&!e.closest('[role="banner"],[role="navigation"],[aria-label*="Comment by" i],[aria-label*="Notification" i]');
  const aud=[...document.querySelectorAll('[aria-label^="Shared with" i],[title^="Shared with" i],[alt^="Shared with" i]')].filter(free).sort((a,b)=>mid(a)-mid(b))[0];
@@ -286,12 +289,11 @@ function itemInfo(){
  const shown=e=>{const r=e.getBoundingClientRect();return r.bottom>0&&r.top<innerHeight;};
  let title=texts.filter(shown).map(e=>norm(e.innerText)).find(t=>t.length>5&&!/^(facebook|reels?|public|follow|like|comment|share|original audio|shared with)\b/i.test(t)&&!/^[\d.,]+ ?[kmb]?( (views|likes|comments|shares))?$/i.test(t))||'';
  if(!title){const t=norm(document.title.replace(/^\(\d+\+?\)\s*/,'').replace(/\s*[|•-]\s*Facebook\s*$/i,''));if(t&&!/^(facebook|reels?|video|watch)$/i.test(t))title=t;}
- const DATE=/^(just now|yesterday.*|\d{1,2} ?(m|h|d|w|y|mins?|hrs?|hours?|days?|weeks?|years?)|(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]* \d{1,2}(, \d{4})?( at .*)?)$/i;
  const date=norm([...document.querySelectorAll('a,span,abbr')].filter(e=>free(e)&&shown(e)).map(e=>norm(e.innerText)).find(t=>t.length<40&&DATE.test(t)));
  return{title:title.slice(0,70),audience,date};
 }
 const notPublic=i=>!!i?.audience&&!/^(public|everyone|anyone)\b/i.test(i.audience);
-async function saveInfo(key,info){try{const {gpItemInfo={}}=await chrome.storage.local.get('gpItemInfo');gpItemInfo[key]={...info,time:Date.now()};const all=Object.entries(gpItemInfo).sort((a,b)=>b[1].time-a[1].time).slice(0,300);await chrome.storage.local.set({gpItemInfo:Object.fromEntries(all)});}catch{}}
+async function saveInfo(key,info){try{const {gpItemInfo={}}=await chrome.storage.local.get('gpItemInfo');gpItemInfo[key]={...info,date:info.date||gpItemInfo[key]?.date||'',time:Date.now()};const all=Object.entries(gpItemInfo).sort((a,b)=>b[1].time-a[1].time).slice(0,300);await chrome.storage.local.set({gpItemInfo:Object.fromEntries(all)});}catch{}}
 chrome.runtime.onMessage.addListener((m,s,reply)=>{
  if(m.action!=='itemInfo'||s.id!==chrome.runtime.id||s.tab)return;
  (async()=>{let i=itemInfo();for(let t=0;t<8000&&!(i.audience&&i.title);t+=500){await sleep(500);i=itemInfo();}await saveInfo(m.key,i);return i;})().then(r=>reply(r),e=>reply({error:e.message}));return true;
@@ -365,6 +367,40 @@ async function sharePair(s,c,H){
 }
 
 /* ---------- the reels and posts on the person's profile (to choose what to share) ---------- */
+// Facebook leaves the address out of a post's date link until the pointer or the keyboard reaches it. Point at those links (no click) so the address appears.
+async function wakeLinks(asked,shapes){
+ const rows=D.feedRows();let woken=0;
+ for(const {box} of rows){
+  const links=[...box.querySelectorAll('a')].filter(a=>D.visible(a)&&!a.closest('[aria-label*="Comment by" i]'));if(links.some(a=>S.postURL(a.href)))continue;
+  for(const a of links.slice(0,12)){
+   const h=a.getAttribute('href')||'';shapes.add(h.replace(/^https?:\/\/[^/]+/,'').replace(/=[^&#]*/g,'=…').replace(/[\w.\-]{4,}/g,w=>/^(groups|posts|photo|photos|reel|videos|permalink|story_fbid|fbid|profile|hashtag|watch|user|php|__cft__|__tn__)$/.test(w)?w:'x').slice(0,50)||'(none)');
+   if(asked.has(a)||(h&&!/^(#|\?|https:\/\/www\.facebook\.com\/?[#?])/.test(h)))continue;
+   asked.add(a);woken++;const o={bubbles:true,cancelable:true,view:window};
+   for(const e of [new PointerEvent('pointerover',{...o,pointerType:'mouse'}),new MouseEvent('mouseover',o),new MouseEvent('mousemove',o),new FocusEvent('focusin',{bubbles:true})])a.dispatchEvent(e);
+  }
+ }
+ if(woken)await sleep(500);
+ return{cards:rows.length,woken};
+}
+// A reel's own page shows no date, but the same reel on your profile does. Scrolls the profile and reads the date next to each wanted reel or post.
+async function itemDates(keys){
+ const want=new Set(keys),dates={},asked=new WeakSet(),shapes=new Set();let stale=0,cards=0,height=0;
+ for(let t=0;t<12000&&!D.feedRows().length;t+=500)await sleep(500);
+ for(let i=0;i<20&&want.size&&stale<4;i++){
+  const w=await wakeLinks(asked,shapes);cards=Math.max(cards,w.cards);
+  for(const {box} of D.feedRows()){
+   const links=[...box.querySelectorAll('a[href]')].filter(a=>!a.closest('[aria-label*="Comment by" i]')),hit=links.map(a=>S.postURL(a.href)).filter(Boolean).map(u=>S.pageKey(u)).find(k=>want.has(k));if(!hit)continue;
+   const said=e=>[e.innerText,e.getAttribute('aria-label'),...(e.getAttribute('aria-labelledby')||'').split(/\s+/).filter(Boolean).map(id=>document.getElementById(id)?.textContent)].map(norm);
+   const date=[...box.querySelectorAll('a,span,abbr')].filter(e=>D.visible(e)&&!e.closest('[aria-label*="Comment by" i],[data-ad-preview="message"],[data-ad-comet-preview="message"]')).flatMap(said).find(t=>t&&t.length<40&&DATE.test(t));
+   if(date){dates[hit]=date;want.delete(hit);}
+  }
+  const h=document.scrollingElement.scrollHeight;stale=h===height&&scrollY+innerHeight>=h-50?stale+1:0;height=h;
+  if(want.size){window.scrollBy(0,Math.max(700,innerHeight));await sleep(900);}
+ }
+ const {gpItemInfo={}}=await chrome.storage.local.get('gpItemInfo');for(const [k,date] of Object.entries(dates))gpItemInfo[k]={...(gpItemInfo[k]||{}),date,time:Date.now()};await chrome.storage.local.set({gpItemInfo});
+ return{found:Object.keys(dates).length,missing:want.size,cards};
+}
+chrome.runtime.onMessage.addListener((m,s,reply)=>{if(m.action!=='itemDates'||s.id!==chrome.runtime.id||s.tab)return;itemDates(m.keys||[]).then(r=>reply(r),e=>reply({error:e.message}));return true;});
 async function listItems(kind,onProgress){
  const map=new Map(),asked=new WeakSet();let stale=0,cards=0,woken=0;const shapes=new Set();
  const GENERIC_T=/^(reel tile preview|reel|video|photo|image|unread)$/i;
@@ -390,20 +426,7 @@ async function listItems(kind,onProgress){
    let title=(said||norm((String(art?.innerText||'').split('\n').find(l=>l.trim().length>3&&!/^(like|comment|share|facebook$|\d)/i.test(l.trim())&&!(kind==='post'&&[...(art?.querySelectorAll('h2,h3,h4')||[])].some(h=>norm(h.innerText)===norm(l))))||a.getAttribute('aria-label')||img?.alt||''))).slice(0,70);
    if(GENERIC_T.test(title)||/ready to view/i.test(title))title='';
    map.set(key,{url:pu,kind,title:title||(isReel?'Reel '+(map.size+1):'Post '+(map.size+1)),thumb:String(img?.src||'').slice(0,500)});}};
- // Facebook leaves the address out of a post's date link until the pointer or the keyboard reaches it. Point at those links (no click) so the address appears.
- const wake=async()=>{
-  const rows=D.feedRows();cards=Math.max(cards,rows.length);let any=false;
-  for(const {box} of rows){
-   const links=[...box.querySelectorAll('a')].filter(a=>D.visible(a)&&!a.closest('[aria-label*="Comment by" i]'));if(links.some(a=>S.postURL(a.href)))continue;
-   for(const a of links.slice(0,12)){
-    const h=a.getAttribute('href')||'';shapes.add(h.replace(/^https?:\/\/[^/]+/,'').replace(/=[^&#]*/g,'=…').replace(/[\w.\-]{4,}/g,w=>/^(groups|posts|photo|photos|reel|videos|permalink|story_fbid|fbid|profile|hashtag|watch|user|php|__cft__|__tn__)$/.test(w)?w:'x').slice(0,50)||'(none)');
-    if(asked.has(a)||(h&&!/^(#|\?|https:\/\/www\.facebook\.com\/?[#?])/.test(h)))continue;
-    asked.add(a);any=true;woken++;const o={bubbles:true,cancelable:true,view:window};
-    for(const e of [new PointerEvent('pointerover',{...o,pointerType:'mouse'}),new MouseEvent('mouseover',o),new MouseEvent('mousemove',o),new FocusEvent('focusin',{bubbles:true})])a.dispatchEvent(e);
-   }
-  }
-  if(any)await sleep(500);
- };
+ const wake=async()=>{const w=await wakeLinks(asked,shapes);cards=Math.max(cards,w.cards);woken+=w.woken;};
  const scroller=()=>[document.scrollingElement,...document.querySelectorAll('[role="main"],div')].find(e=>e&&e.scrollHeight>e.clientHeight+200&&/auto|scroll|visible/.test(getComputedStyle(e).overflowY)&&e.clientHeight>300)||document.scrollingElement;
  for(let i=0;i<30&&stale<4&&map.size<60;i++){const before=map.size;if(kind==='post')await wake();read();stale=map.size===before?stale+1:0;try{onProgress&&onProgress(map.size);}catch{}scroller().scrollBy(0,Math.max(700,innerHeight));window.scrollBy(0,Math.max(700,innerHeight));await sleep(900);}
  read();

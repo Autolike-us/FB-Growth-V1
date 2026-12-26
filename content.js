@@ -191,6 +191,7 @@ async function feedRun(s,c,id,seen){
   const url=[...cur.box.querySelectorAll('a[href]')].map(a=>S.postURL(a.href)).find(Boolean)||s.url;
   const author=D.author(cur.box);
   if(author&&AuroraEngine.excluded(author,'',c))return{key,url,message:'Skipped: excluded post author.'};
+  if(c.mode==='home'&&D.isAd(cur.box))return{key,url,message:'Skipped: '+(D.postInfo(cur.box)||'this post')+' is an ad.'};
   const who=D.actor()||'browser',pk=S.pageKey(url)===S.pageKey(s.url)?key:S.pageKey(url);
   T('Feed post',key);const info=D.postInfo(cur.box);
   let r;

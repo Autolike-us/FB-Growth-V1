@@ -20,7 +20,7 @@ function updateForm(){
  document.querySelector('label[for="target"]').textContent=({follow:'Pages / profiles to follow',unfollow:'Pages / profiles to unfollow',friend:'Profiles to send requests to',join:'Groups to join'})[action]||'Target';
  document.querySelector('label[for="perUser"]').textContent=['comment','share'].includes(action)?'Posts to '+(action==='share'?'share':'comment on')+' per target':'Posts to react to per target';
  paintMode();
- {const home=!account&&$('mode').value==='home';$('target').hidden=home;document.querySelector('label[for="target"]').hidden=home;$('target').required=!home;$('targetCheck').hidden=home;}
+ {const home=!account&&$('mode').value==='home';$('target').hidden=home;document.querySelector('label[for="target"]').hidden=home;$('target').required=!home;$('targetCheck').hidden=home;if(home)$('perUser').parentElement.hidden=true;}
  $('target').placeholder={users:'cafe.lovers, Jane Doe, or a page link',groups:'Group name or link',hashtag:'#travel',posts:'Full post links',reels:'Full reel or video links',market:'bike'}[$('mode').value];
 }
 $('mode').onchange=()=>{disarm();updateForm();};$('commentMany').addEventListener('change',()=>{disarm();updateForm();});$('action').onchange=()=>{disarm();updateForm();rememberForm();};
@@ -126,14 +126,14 @@ function paintTargetCheck(){
 function paintSummary(){
  const dry=$('dry').checked,action=$('action').value,p=parseTargets(),n=p.skip?($('target').value.trim()?1:0):p.ok.length;
  const perUser=Number($('perUser').value)||1,limit=Number($('limit').value)||1,delay=Number($('delay').value)||20,cap=Number($('dailyCap').value)||0;
- const post=['like','comment','share'].includes(action),direct=['posts','reels'].includes($('mode').value);
- const steps=n?Math.min(limit,post?(direct?n:n*perUser):n):0,secs=Math.round(steps*delay*1.2+n*6);
+ const post=['like','comment','share'].includes(action),direct=['posts','reels'].includes($('mode').value),home=post&&$('mode').value==='home';
+ const steps=n?Math.min(limit,home?limit:post?(direct?n:n*perUser):n):0,secs=Math.round(steps*delay*1.2+n*6);
  const eta=!steps?'':secs<100?'about 1–2 min':'about '+Math.round(secs/60)+' min';
  const verb=action==='like'?'React ('+String($('reaction').value).replace(/^[^A-Za-z]+/,'')+') to':ACTION_NAMES[action];
  const el=$('startSummary');el.className='summary '+(dry?'is-preview':'is-live');el.textContent='';
  const tag=document.createElement('b');tag.textContent=dry?'PREVIEW':'LIVE';
- el.append(tag,' · '+verb+' '+($('mode').value==='home'&&!['follow','unfollow','friend','join'].includes(action)?'your home feed':n?n+' target'+(n===1?'':'s'):'—  add a target to begin')+(n&&post&&!direct?' · up to '+perUser+' each':'')+' · every ~'+delay+'s'+(eta?' · '+eta:''));
- $('paceSum').textContent=(post&&!direct?perUser+' per target · ':'')+'limit '+limit+' · every '+delay+'s · cap '+(cap>0?cap:'off');
+ el.append(tag,' · '+verb+' '+($('mode').value==='home'&&!['follow','unfollow','friend','join'].includes(action)?'your home feed':n?n+' target'+(n===1?'':'s'):'—  add a target to begin')+(home?' · up to '+limit+' posts':n&&post&&!direct?' · up to '+perUser+' each':'')+' · every ~'+delay+'s'+(eta?' · '+eta:''));
+ $('paceSum').textContent=(post&&!direct&&!home?perUser+' per target · ':'')+'limit '+limit+' · every '+delay+'s · cap '+(cap>0?cap:'off');
  const ex=$('exclude').value.split(/[,\n]+/).map(s=>s.trim()).filter(Boolean).length;$('advSum').textContent=ex?'excluding '+ex:'none set';
 }
 function paintAll(){paintTargetCheck();paintSummary();}

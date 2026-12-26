@@ -13,5 +13,12 @@ const card=(who,like,n)=>`<div role="article"><h3>${who}</h3><p>Text of post ${n
  check('knows which posts already have my reaction',r.reacted.join()==='false,true,true');
  check('menu entries, counters and comment buttons keep their own names',["Share now","Share to a group","Share to your story","Share, 22K shares","Send message","Send in Messenger","Send","Comment on this reel","Comment by Bob","Comment as Aly","React to NASA's post","React with Like to Bob's reply","Like: 27 people"].every(t=>r.canon[t]===t));
  check('named post buttons become the plain names',r.canon["Send Ana's post"]==='Send this to friends'&&r.canon['Share NASA']==='Share'&&r.canon["React with Love to NASA's post"]==='Love');
+ const H=(head,text='Buy now and save')=>`<div class="c" style="width:500px"><h3><a href="https://www.facebook.com/shop">Shop</a></h3><div>${head}</div><div data-ad-preview="message" dir="auto">${text}</div><p>more</p></div>`;
+ const ads={plain:'<a href="#"><span>Ad</span></a> · ',sponsored:'<span>Sponsored</span>',spanish:'<span>Publicidad</span>',label:'<a href="#" aria-label="Sponsored"><b>x</b></a>',labelledby:'<a href="#" aria-labelledby="hid"><b>x</b></a>',svg:'<svg width="60" height="14"><use href="#hid2"></use></svg>',shuffled:'<a href="#" style="display:inline-flex"><span style="order:2">d</span><span style="order:3;display:none">q</span><span style="order:1">A</span></a>'};
+ const real={date:'<a href="#"><span>2h</span></a>',talks:'<a href="#"><span>November 13</span></a>'};
+ await p.setContent(`<html lang="en"><body><span id="hid" hidden>Sponsored</span><svg width="0" height="0"><text id="hid2">Ad</text></svg>${[...Object.values(ads),...Object.values(real)].map(h=>H(h)).join('')}${H('<a href="#">3h</a>','Ad')}${H('<a href="#">3h</a>','<span>Sponsored</span>')}</body></html>`);
+ for(const f of ['selectors.js','engine.js','dom.js'])await p.addScriptTag({content:'globalThis.AuroraDOM=undefined;'+read(f)});
+ const a=await p.evaluate(()=>[...document.querySelectorAll('.c')].map(e=>AuroraDOM.isAd(e)));
+ [...Object.keys(ads)].forEach((n,i)=>check('ad is recognised: '+n,a[i]===true));check('normal posts, also ones that only write “Ad”, are not ads',a.slice(Object.keys(ads).length).every(x=>x===false));
  console.log('\n'+passed+' label checks passed');
 }finally{await br.close();}})().catch(e=>{console.error(e);process.exit(1);});

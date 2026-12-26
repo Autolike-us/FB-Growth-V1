@@ -89,6 +89,7 @@ test('share to groups: an assisted share that returns "wait" is asked again unti
  assert.equal(w.data.job.done,1);assert.match(w.data.job.message,/Daily cap/);assert.equal(w.data.job.status,'paused');
 });
 
+test('home feed: the task limit alone decides how many posts',async()=>{const w=worker();await w.send({action:'start',config:cfg({mode:'home',target:'',perUser:3,limit:5})});assert.equal(w.data.job.config.perUser,5);});
 test('group posts and likes have separate daily limits',async()=>{const w=worker();w.data.daily={day:new Date().toDateString(),count:30,groups:0};w.result(()=>({performed:true,count:1,message:'Posted.'}));
  await w.send({action:'start',config:pcfg({ignoreRules:true,dailyCap:5})});await w.run();assert.equal(w.data.job.status,'completed');assert.equal(w.data.daily.groups,w.data.job.done);assert.equal(w.data.daily.count,30+w.data.job.done);});
 test('after Facebook limits the account live tasks stay off, preview still works, and the person can lift it',async()=>{const w=worker();w.result(()=>({error:'Facebook requested a restriction or verification. Check the task tab before resuming. Facebook says this account is limited.'}));

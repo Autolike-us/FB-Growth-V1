@@ -181,7 +181,7 @@ $('gpItemLoad').onclick=async()=>{
 };
 
 $('gpItemRead').onclick=async()=>{const list=tabItems(),pick=list.filter(i=>G.itemSel.has(i.url)),urls=(pick.length?pick:list).slice(0,20).map(i=>i.url);$('gpItemRead').disabled=true;$('gpMsg').textContent=`Opening ${urls.length} item${urls.length===1?'':'s'} to read ${urls.length===1?'its':'their'} name and audience…`;try{const r=await chrome.runtime.sendMessage({action:'readItems',urls});if(!r?.ok)throw Error(r?.error||'No answer from Aurora.');}catch(e){$('gpMsg').textContent=e.message;$('gpItemRead').disabled=false;}};
-try{chrome.storage.onChanged.addListener((ch,area)=>{if(area!=='local')return;if(ch.gpItemInfo){G.info=ch.gpItemInfo.newValue||{};paintItems();}const l=ch.gpInfoLoad?.newValue;if(l){$('gpItemRead').disabled=l.state==='running';$('gpMsg').textContent=l.state==='running'?`Reading ${l.n+1} of ${l.total}…`:l.state==='done'?`Done: read ${l.n} item${l.n===1?'':'s'}.`:l.error;}});}catch{}
+try{chrome.storage.onChanged.addListener((ch,area)=>{if(area!=='local')return;if(ch.gpItemInfo){G.info=ch.gpItemInfo.newValue||{};paintItems();}const l=ch.gpInfoLoad?.newValue;if(l){$('gpItemRead').disabled=l.state==='running';$('gpMsg').textContent=l.state==='running'&&l.dates?'Looking for the dates on your profile…':l.state==='running'?`Reading ${l.n+1} of ${l.total}…`:l.state==='done'?`Done: read ${l.n} item${l.n===1?'':'s'}.`:l.error;}});}catch{}
 // start (or, with check=true, only read the rules of the chosen groups: a preview that posts nothing)
 async function begin(check){
  const msg=t=>{$('gpMsg').textContent=t;};

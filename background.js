@@ -267,7 +267,11 @@ async function healthCheck(dash){
 // Opens each chosen reel or post and reads its caption, date and audience.
 async function readItems(urls,dash){
  const put=o=>chrome.storage.local.set({gpInfoLoad:{time:Date.now(),total:urls.length,...o}}),own=TESTER&&dash?.url?.startsWith(base)?dash.id:null;let n=0;
- try{for(const url of urls){await put({state:'running',n});const r=await askPage(url,{action:'itemInfo',key:AuroraSelectors.pageKey(url)},own);if(r?.error)throw Error(r.error);n++;}await dlog('info','Read '+n+' items');await put({state:'done',n});}
+ try{for(const url of urls){await put({state:'running',n});const r=await askPage(url,{action:'itemInfo',key:AuroraSelectors.pageKey(url)},own);if(r?.error)throw Error(r.error);n++;}
+  // Reel pages carry no date: take the missing ones from the person's own profile, where Facebook does show them.
+  const keys=urls.map(u=>AuroraSelectors.pageKey(u)),{gpItemInfo={}}=await chrome.storage.local.get('gpItemInfo'),none=keys.filter(k=>!gpItemInfo[k]?.date);let dates=null;
+  if(none.length){await put({state:'running',n,dates:true});try{dates=await askPage(base+'me/',{action:'itemDates',keys:none},own);if(dates?.error)throw Error(dates.error);}catch(e){await dlog('warn','Could not read dates from your profile: '+e.message);}}
+  await dlog('info','Read '+n+' items',dates?'dates from profile: '+JSON.stringify(dates):undefined);await put({state:'done',n});}
  catch(e){await dlog('error','Reading items failed: '+e.message);await put({state:'error',n,error:e.message});}
  finally{await backTo(dash);}
 }

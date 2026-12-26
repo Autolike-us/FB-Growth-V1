@@ -23,7 +23,7 @@ button{font:inherit;cursor:pointer;border:1px solid #999;background:#f4f4f4;colo
 <label for="target">Target (one per line)</label><textarea id="target" rows="2"></textarea>
 <label for="comment">Comment text (only for Comment)</label><textarea id="comment" rows="2"></textarea>
 <label class="c"><input type="checkbox" id="commentMany"> Different comment on each post (one per line)</label>
-<label for="perUser">Posts per target</label><input id="perUser" type="number" min="1" max="10" value="3">
+<label for="perUser">Posts per target (not used for the home feed)</label><input id="perUser" type="number" min="1" max="10" value="3">
 <label for="limit">Task action limit</label><input id="limit" type="number" min="1" max="20" value="3">
 <button class="go" id="startTask">▶ Start task preview</button>
 <h2>B · Groups</h2>

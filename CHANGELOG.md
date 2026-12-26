@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.5.1 — Real dates, no ads
+- “Read names and audience” now takes a reel's date from your profile, because Facebook shows none on the reel's own page.
+- Adverts in the home feed are skipped (“… is an ad”).
+- The home feed follows the task limit only; “Posts per target” no longer stops it early.
+- When several group rules match, the rule about promotion is quoted before one about selling a single thing.
+
 ## 1.5.0 — See it before it goes live
 - Previews and history name the post: “Preview: would comment “Lovely!” on Alice’s post “Spring sale starts today””.
 - Daily limits are on by default: 30 actions, and separately 10 group posts or shares. 0 still means no limit. A 0 remembered from before becomes 30 once.

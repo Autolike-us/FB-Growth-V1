@@ -6,6 +6,9 @@ const page=(b)=>`<!doctype html><html lang="en"><body><div role="main" style="mi
 const newPost=n=>`<div style="height:300px"><h3><a href="https://www.facebook.com/profile.php?id=77777">Jo Doe</a></h3><a href="#" role="link" onmouseover="this.href='https://www.facebook.com/me.test/posts/${2000+n}'">2h</a><p>My own post number ${n} about the garden</p><div><div role="button" aria-label="React with Like to Jo Doe's post" tabindex="0">Like</div><div role="button" aria-label="React to Jo Doe's post" tabindex="0">v</div><div role="button" aria-label="Comment on Jo Doe's post, 10 comments" tabindex="0">10</div><div role="button" aria-label="Send Jo Doe's post" tabindex="0">Send</div></div></div>`;
 const friendPost=`<div style="height:300px"><h3><a href="https://www.facebook.com/a.friend">A Friend</a></h3><a href="https://www.facebook.com/permalink.php?story_fbid=99&id=5">3h</a><p>Happy birthday to you</p><div><div role="button" aria-label="React with Like to A Friend's post" tabindex="0">Like</div><div role="button" aria-label="Comment on A Friend's post" tabindex="0">1</div></div></div>`;
 const post=n=>`<div role="article" aria-posinset="${n}" style="height:200px"><h3>Page</h3><a href="https://www.facebook.com/testpage/posts/${1000+n}">1h</a><p>Text ${n}</p><div role="button" aria-label="Like" tabindex="0">Like</div><div role="button" aria-label="Leave a comment" tabindex="0">Comment</div><div role="button" aria-label="Send this to friends or post it on your profile." tabindex="0">Share</div></div>`;
+const advert='<div style="height:300px"><h3><a href="https://www.facebook.com/shop">Some Shop</a></h3><a href="#"><span>Ad</span></a><p>Buy our thing today</p>'+newPost(9).slice(newPost(9).indexOf('<div><div role')).replace(/Jo Doe/g,'Some Shop');
+// a reel on the profile timeline: here Facebook shows the date, on the reel page it does not
+const reelPost=newPost(8).replace('/me.test/posts/2008','/reel/12345').replace('>2h<','>November 13<');
 const site=u=>{const p=new URL(u).pathname;
  if(p.startsWith('/groups/joins'))return page('<a href="/groups/111/">Garden Club</a><br><a href="/groups/222/">No Promo Zone</a><h2>Pending group requests</h2><a href="/groups/333/">Not My Group</a>').replace('<a href','<h2>All groups you\'ve joined (2)</h2><a href');
  if(p.includes('/about'))return page('<h1>Group</h1><p>Group rules from the admins</p><p>'+(p.includes('222')?'No self-promotion or spam allowed.':'Be kind.')+'</p>');
@@ -13,14 +16,14 @@ const site=u=>{const p=new URL(u).pathname;
  if(p==='/reel/67890')return page('<div dir="auto">Only my friends see this cake</div><span aria-label="Shared with Your friends">f</span><span>3d</span><div role="button" aria-label="Share" tabindex="0">Share</div>');
  if(p.startsWith('/reel/'))return page('<div dir="auto">Garden tour in spring</div><span aria-label="Shared with Public">p</span><div role="button" aria-label="Share" tabindex="0">Share</div>');
  if(p.startsWith('/testpage/posts'))return page(post(1));
- if(p.startsWith('/me'))return page('<h1>Jo Doe</h1>'+friendPost+[1,2,3].map(newPost).join(''));
- if(p==='/')return page([1,2,3].map(newPost).join(''));
+ if(p.startsWith('/me'))return page('<h1>Jo Doe</h1>'+friendPost+[1,2,3].map(newPost).join('')+reelPost);
+ if(p==='/')return page(newPost(1)+advert+[2,3,4,5].map(newPost).join(''));
  return page('<h1>Test Page</h1><div role="button" aria-label="Follow" tabindex="0">Follow</div>'+[1,2,3].map(post).join(''));};
-// Five independent parts, each with its own browser, run side by side; the zip is built once before they start.
-const PARTS=['feed','groups','share','health','dashboard'],part=process.argv[2];
+// Eight independent parts, each with its own browser, run side by side; the zip is built once before they start.
+const PARTS=['feed','myposts','groups','multi','share','health','dates','dashboard'],part=process.argv[2];
 if(!part){
  const {spawn}=require('node:child_process');execFileSync('node',[path.join(ROOT,'scripts/package.cjs'),'--tester']);
- Promise.all(PARTS.map(n=>new Promise(done=>{let out='';const c=spawn(process.execPath,[__filename,n],{env:process.env});c.stdout.on('data',d=>out+=d);c.stderr.on('data',d=>out+=d);c.on('close',code=>{console.log('== '+n+'\n'+out);done(code);});}))).then(codes=>process.exit(codes.some(c=>c!==0)?1:0));
+ Promise.all(PARTS.map(n=>new Promise(done=>{let out='';const t0=Date.now();const c=spawn(process.execPath,[__filename,n],{env:process.env});c.stdout.on('data',d=>out+=d);c.stderr.on('data',d=>out+=d);c.on('close',code=>{console.log('== '+n+' '+Math.round((Date.now()-t0)/1000)+'s\n'+out);done(code);});}))).then(codes=>process.exit(codes.some(c=>c!==0)?1:0));
 }else (async()=>{
  const tmp=fs.mkdtempSync(path.join(os.tmpdir(),'aurora-'));
  const zip=path.join(ROOT,'dist',`aurora-facebook-studio-${v}-tester.zip`),ext=path.join(tmp,'ext');execFileSync('unzip',['-q',zip,'-d',ext]);
@@ -37,14 +40,17 @@ if(!part){
   await el('action').selectOption('follow');await el('target').fill('testpage');await el('startTask').click();
   t=await until(/STATUS: COMPLETED/);check('follow preview completes: '+t.split('\n').pop(),/1 previewed/.test(t));
   check('the form is remembered after the page changed',(await el('target').inputValue())==='testpage');
-  await el('action').selectOption('like');await el('mode').selectOption('home');await el('startTask').click();t=await until(/STATUS: COMPLETED\nTASK: like · home/);check('home feed preview works with the labels that carry a name',/3 previewed/.test(t));{const h=await el('results').innerText();check('the preview says whose post it is',/Like on Jo Doe’s post/.test(h));}
-  await el('loadPosts').click();await pg.waitForFunction(()=>/Posts: (Loaded|FAILED)/.test(document.getElementById('aurora-tester')?.shadowRoot.getElementById('in')?.textContent||''),null,{timeout:60000});check('my posts are named by their text and a friend\'s post is left out: '+(await el('items').innerText()).replace(/\n/g,' / '),/My own post number 1/.test(await el('items').innerText())&&!/birthday/i.test(await el('items').innerText()));check('my posts are found although their links are filled in late: '+await el('in').innerText(),/Loaded 3/.test(await el('in').innerText()));
+  await el('action').selectOption('like');await el('mode').selectOption('home');await el('perUser').fill('1');await el('startTask').click();t=await until(/STATUS: COMPLETED\nTASK: like · home/);check('home feed preview does the full limit and skips the ad: '+t.split('\n').pop(),/3 previewed, 1 skipped/.test(t)&&/Some Shop.*is an ad/.test(await el('results').innerText()));{const h=await el('results').innerText();check('the preview says whose post it is',/Like on Jo Doe’s post/.test(h));}
+  }
+  if(part==='myposts'){await el('loadPosts').click();await pg.waitForFunction(()=>/Posts: (Loaded|FAILED)/.test(document.getElementById('aurora-tester')?.shadowRoot.getElementById('in')?.textContent||''),null,{timeout:60000});check('my posts are named by their text and a friend\'s post is left out: '+(await el('items').innerText()).replace(/\n/g,' / '),/My own post number 1/.test(await el('items').innerText())&&!/birthday/i.test(await el('items').innerText()));check('my posts are found although their links are filled in late: '+await el('in').innerText(),/Loaded 3/.test(await el('in').innerText()));
   }
   if(part==='groups'){await loadGroups();check('groups are listed, without the one I only asked to join',(await el('groups').innerText()).includes('Garden Club')&&!(await el('groups').innerText()).includes('Not My Group'));
   for(const c of await pg.locator('#aurora-tester #groups input').all())await c.check();
   await el('text').fill('Hello neighbours');await el('post').click();t=await until(/STATUS: COMPLETED\nTASK: post/,90000);const res=await el('results').innerText();
   check('post preview checks one group and skips the one that bans promotion',/1 previewed/.test(t)&&/Garden Club/.test(res)&&!/post box in No Promo/.test(res));
   check('the panel shows what was learned about the groups',/No Promo Zone.*bans promotion/.test(await el('groups').innerText()));
+  }
+  if(part==='multi'){await loadGroups();for(const c of await pg.locator('#aurora-tester #groups input').all())await c.check();await el('text').fill('Hello neighbours');
   await el('multi').click();t=await until(/STATUS: COMPLETED\nTASK: post/,90000);check('several groups in one post also leaves out the group that bans promotion',/1 previewed, 1 skipped/.test(t));
   await pg.waitForTimeout(500);check('the debug report is filled',/Aurora debug report/.test(await el('report').inputValue()));
   }
@@ -55,6 +61,12 @@ if(!part){
   }
   if(part==='health'){await loadGroups();await el('health').click();await pg.waitForFunction(()=>/FACEBOOK CHECK: done/.test(document.getElementById('aurora-tester')?.shadowRoot.getElementById('results')?.textContent||''),null,{timeout:90000});
   {const h=await el('results').innerText();check('Check Facebook reports every part as working: '+h.replace(/\n/g,' / '),(h.match(/WORKING/g)||[]).length===6&&!/PROBLEM/.test(h));}
+  }
+  if(part==='dates'){const sw=ctx.serviceWorkers()[0]||await ctx.waitForEvent('serviceworker');
+   await sw.evaluate(()=>chrome.storage.local.set({gpItemsLoad:{state:'done',kind:'reel',n:1,time:Date.now(),items:[{url:'https://www.facebook.com/reel/12345',kind:'reel',title:'Reel 1'}]}}));
+   await pg.locator('#aurora-tester #items input').first().check();await el('readItems').click();
+   await pg.waitForFunction(()=>/\[November 13\]/.test(document.getElementById('aurora-tester')?.shadowRoot.getElementById('items')?.textContent||''),null,{timeout:90000});
+   check('a reel gets its date from the profile and keeps its caption and audience: '+(await el('items').innerText()).trim(),/Garden tour in spring \[November 13\] \[audience: Public\]/.test(await el('items').innerText()));
   }
   // Live must be impossible in this build, from the dashboard too.
   if(part==='dashboard'){const sw=ctx.serviceWorkers()[0]||await ctx.waitForEvent('serviceworker');const id=sw.url().split('/')[2],d=await ctx.newPage();await d.goto(`chrome-extension://${id}/dashboard.html`);
