@@ -1,5 +1,8 @@
 # Changelog
 
+## 1.5.2 — Ads are named when skipped
+- An advert that Facebook redraws while the page scrolls was left out without a word. It is now listed (“Skipped: … is an ad”) and counted, once.
+
 ## 1.5.1 — Real dates, no ads
 - “Read names and audience” now takes a reel's date from your profile, because Facebook shows none on the reel's own page.
 - Adverts in the home feed are skipped (“… is an ad”).

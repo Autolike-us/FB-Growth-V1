@@ -186,12 +186,15 @@ async function feedRun(s,c,id,seen){
   }
   idle=0;
   const key=D.rowKey(o),find=()=>D.feedRows().find(r=>D.rowKey(r)===key)||null;
+  // Facebook can redraw a post, adverts above all, as soon as it scrolls into view. So look for the ad label before and after scrolling, and always say that it was left out.
+  const ad=box=>{if(c.mode!=='home'||!D.isAd(box))return null;const what=D.postInfo(box)||'this post',k='ad:'+what;feedIgnored.add(key);return seen.has(k)||feedIgnored.has(k)?{again:true}:(feedIgnored.add(k),{key:k,url:s.url,message:'Skipped: '+what+' is an ad.'});};
+  const before=ad(o.box);if(before){if(before.again)continue;return before;}
   o.row.scrollIntoView({block:'center',behavior:'instant'});await wait(600);
-  const cur=find();if(!cur){feedIgnored.add(key);continue;}
+  const cur=find();if(!cur){feedIgnored.add(key);T('A post was redrawn while scrolling; looking again',key);continue;}
   const url=[...cur.box.querySelectorAll('a[href]')].map(a=>S.postURL(a.href)).find(Boolean)||s.url;
   const author=D.author(cur.box);
   if(author&&AuroraEngine.excluded(author,'',c))return{key,url,message:'Skipped: excluded post author.'};
-  if(c.mode==='home'&&D.isAd(cur.box))return{key,url,message:'Skipped: '+(D.postInfo(cur.box)||'this post')+' is an ad.'};
+  const after=ad(cur.box);if(after){if(after.again)continue;return after;}
   const who=D.actor()||'browser',pk=S.pageKey(url)===S.pageKey(s.url)?key:S.pageKey(url);
   T('Feed post',key);const info=D.postInfo(cur.box);
   let r;

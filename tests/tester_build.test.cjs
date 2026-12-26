@@ -7,6 +7,8 @@ const newPost=n=>`<div style="height:300px"><h3><a href="https://www.facebook.co
 const friendPost=`<div style="height:300px"><h3><a href="https://www.facebook.com/a.friend">A Friend</a></h3><a href="https://www.facebook.com/permalink.php?story_fbid=99&id=5">3h</a><p>Happy birthday to you</p><div><div role="button" aria-label="React with Like to A Friend's post" tabindex="0">Like</div><div role="button" aria-label="Comment on A Friend's post" tabindex="0">1</div></div></div>`;
 const post=n=>`<div role="article" aria-posinset="${n}" style="height:200px"><h3>Page</h3><a href="https://www.facebook.com/testpage/posts/${1000+n}">1h</a><p>Text ${n}</p><div role="button" aria-label="Like" tabindex="0">Like</div><div role="button" aria-label="Leave a comment" tabindex="0">Comment</div><div role="button" aria-label="Send this to friends or post it on your profile." tabindex="0">Share</div></div>`;
 const advert='<div style="height:300px"><h3><a href="https://www.facebook.com/shop">Some Shop</a></h3><a href="#"><span>Ad</span></a><p>Buy our thing today</p>'+newPost(9).slice(newPost(9).indexOf('<div><div role')).replace(/Jo Doe/g,'Some Shop');
+// Facebook redraws this advert with other text and a new element every time it scrolls into view
+const restless='<div id="rs"></div><script>{let n=0;const d=document.getElementById("rs"),put=()=>{d.innerHTML='+JSON.stringify(advert.replace(/Some Shop/g,'Restless Shop')).replace(/<\//g,'<\\/')+'+"<i>"+(n++)+" people like this</i>";};put();let last=0;addEventListener("scroll",()=>{if(Date.now()-last>300){last=Date.now();put();}},true);}</script>';
 // a reel on the profile timeline: here Facebook shows the date, on the reel page it does not
 const reelPost=newPost(8).replace('/me.test/posts/2008','/reel/12345').replace('>2h<','>November 13<');
 const site=u=>{const p=new URL(u).pathname;
@@ -17,7 +19,7 @@ const site=u=>{const p=new URL(u).pathname;
  if(p.startsWith('/reel/'))return page('<div dir="auto">Garden tour in spring</div><span aria-label="Shared with Public">p</span><div role="button" aria-label="Share" tabindex="0">Share</div>');
  if(p.startsWith('/testpage/posts'))return page(post(1));
  if(p.startsWith('/me'))return page('<h1>Jo Doe</h1>'+friendPost+[1,2,3].map(newPost).join('')+reelPost);
- if(p==='/')return page(newPost(1)+advert+[2,3,4,5].map(newPost).join(''));
+ if(p==='/')return page(newPost(1)+advert+newPost(2)+restless+[3,4,5].map(newPost).join(''));
  return page('<h1>Test Page</h1><div role="button" aria-label="Follow" tabindex="0">Follow</div>'+[1,2,3].map(post).join(''));};
 // Eight independent parts, each with its own browser, run side by side; the zip is built once before they start.
 const PARTS=['feed','myposts','groups','multi','share','health','dates','dashboard'],part=process.argv[2];
@@ -40,7 +42,7 @@ if(!part){
   await el('action').selectOption('follow');await el('target').fill('testpage');await el('startTask').click();
   t=await until(/STATUS: COMPLETED/);check('follow preview completes: '+t.split('\n').pop(),/1 previewed/.test(t));
   check('the form is remembered after the page changed',(await el('target').inputValue())==='testpage');
-  await el('action').selectOption('like');await el('mode').selectOption('home');await el('perUser').fill('1');await el('startTask').click();t=await until(/STATUS: COMPLETED\nTASK: like · home/);check('home feed preview does the full limit and skips the ad: '+t.split('\n').pop(),/3 previewed, 1 skipped/.test(t)&&/Some Shop.*is an ad/.test(await el('results').innerText()));{const h=await el('results').innerText();check('the preview says whose post it is',/Like on Jo Doe’s post/.test(h));}
+  await el('action').selectOption('like');await el('mode').selectOption('home');await el('perUser').fill('1');await el('startTask').click();t=await until(/STATUS: COMPLETED\nTASK: like · home/);check('home feed preview does the full limit and skips the ad: '+t.split('\n').pop(),/3 previewed, 2 skipped/.test(t)&&/Some Shop.*is an ad/.test(await el('results').innerText())&&(await el('results').innerText()).match(/Restless Shop.*is an ad/g)?.length===1);{const h=await el('results').innerText();check('the preview says whose post it is',/Like on Jo Doe’s post/.test(h));}
   }
   if(part==='myposts'){await el('loadPosts').click();await pg.waitForFunction(()=>/Posts: (Loaded|FAILED)/.test(document.getElementById('aurora-tester')?.shadowRoot.getElementById('in')?.textContent||''),null,{timeout:60000});check('my posts are named by their text and a friend\'s post is left out: '+(await el('items').innerText()).replace(/\n/g,' / '),/My own post number 1/.test(await el('items').innerText())&&!/birthday/i.test(await el('items').innerText()));check('my posts are found although their links are filled in late: '+await el('in').innerText(),/Loaded 3/.test(await el('in').innerText()));
   }
