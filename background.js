@@ -1,6 +1,9 @@
 importScripts('selectors.js','engine.js','license-config.js','license.js');
 const base='https://www.facebook.com/';
 let busy=false;
+// Tester build only (tester/tester.js is in the manifest): a panel on facebook.com drives previews, and live tasks are refused everywhere.
+const TESTER=(()=>{try{return (chrome.runtime.getManifest().content_scripts||[]).some(c=>(c.js||[]).includes('tester/tester.js'));}catch{return false;}})();
+const LIVE_OFF='This is the test build: preview only. Live tasks are switched off.';
 // Errors raised before any click is sent; safe to retry while Facebook finishes rendering.
 const RETRYABLE=/did not render this page|No posts appeared|Post content did not render/;
 // Pauses that need a person (not a one-click Resume).
@@ -72,7 +75,8 @@ async function tick(){
  try{
   const {job}=await chrome.storage.local.get('job');if(job?.status!=='running')return;
   if(!job.queue.length||(job.done||0)>=job.config.limit){await finish(job);return;}
-  if(job.config.dry===false){const lic=await AuroraLicense.check();if(!lic.allowed)throw Error('License: '+lic.message);}
+  if(TESTER&&job.config.dry===false)throw Error(LIVE_OFF);
+ if(job.config.dry===false){const lic=await AuroraLicense.check();if(!lic.allowed)throw Error('License: '+lic.message);}
   if(job.inFlight)throw Error('The last action was interrupted and its outcome is unknown. Check Facebook manually, stop this task, and create a new task for remaining targets.');
   if(Date.now()<(job.nextAt||0)){await schedule(job);return;}
   const step=job.queue[0];let tab;try{tab=await chrome.tabs.get(job.tabId);}catch{throw Error('The task tab was closed. Resume to open a new tab.');}
@@ -119,7 +123,8 @@ async function tick(){
 }
 chrome.alarms.onAlarm.addListener(a=>{if(a.name==='step')tick();});
 // Reuses the site tab you already have open (most recently used first) so no extra tab appears; opens a new one only when there is none.
-async function taskTab(url){
+async function taskTab(url,own){
+ if(own!=null)return chrome.tabs.update(own,{url,active:true});
  try{const tabs=(await chrome.tabs.query({url:base+'*'})).filter(t=>t.id!=null).sort((a,b)=>(b.active?1:0)-(a.active?1:0)||(b.lastAccessed||0)-(a.lastAccessed||0));
   if(tabs[0]){const t=await chrome.tabs.update(tabs[0].id,{url,active:true});await dlog('info','Using your open tab');return t||tabs[0];}}catch{}
  return chrome.tabs.create({url});
@@ -194,7 +199,7 @@ async function loadGroups(dash){
  const put=o=>chrome.storage.local.set({gpLoad:o});
  try{
   await put({state:'running',n:0,time:Date.now()});
-  const tab=await taskTab(base+'groups/joins/');
+  const tab=await taskTab(base+'groups/joins/',TESTER?dash?.id:null);
   for(let i=0;i<50;i++){const t=await chrome.tabs.get(tab.id);if(t.status==='complete'&&/\/groups\//.test(t.url||''))break;await new Promise(r=>setTimeout(r,500));}
   await new Promise(r=>setTimeout(r,3500));
   const ask=()=>chrome.tabs.sendMessage(tab.id,{action:'listGroups'});let r;
@@ -214,7 +219,7 @@ async function loadItems(kind,dash){
   await put({state:'running',n:0,time:Date.now()});
   let found=null,last=null;
   for(const url of urls){
-   const tab=await taskTab(url);
+   const tab=await taskTab(url,TESTER?dash?.id:null);
    for(let i=0;i<50;i++){const t=await chrome.tabs.get(tab.id);if(t.status==='complete'&&t.url?.startsWith(base))break;await new Promise(r=>setTimeout(r,500));}
    await new Promise(r=>setTimeout(r,3500));
    const ask=()=>chrome.tabs.sendMessage(tab.id,{action:'listItems',kind});let r;
@@ -231,8 +236,10 @@ async function loadItems(kind,dash){
 chrome.runtime.onMessage.addListener((m,s,respond)=>{
  if(m.action==='nativeReactionClick'){nativeReactionClick(m,s).then(respond,e=>respond({ok:false,error:e.message,noClick:m.nativeDispatchStarted===false}));return true;}
  const ownPage=[chrome.runtime.getURL('dashboard.html'),chrome.runtime.getURL('popup.html')].includes(s.url?.split(/[?#]/)[0]);
+ const tester=TESTER&&s.id===chrome.runtime.id&&!!s.tab&&!!s.url?.startsWith(base)&&/^tester:(start|listGroups|listItems|pause|resume|stop|skipTarget)$/.test(m.action);
+ if(tester)m={...m,action:m.action.slice(7)};
  const panel=s.tab&&s.url?.startsWith(base)&&['openStudio','previewProfile','pause','resume','stop','skipTarget','gpProgress'].includes(m.action);
- if(s.id!==chrome.runtime.id||(!ownPage&&!panel)){respond({ok:false,error:'Dashboard commands only.'});return;}
+ if(s.id!==chrome.runtime.id||(!ownPage&&!panel&&!tester)){respond({ok:false,error:'Dashboard commands only.'});return;}
  (async()=>{
   if(m.action==='openStudio'){await chrome.tabs.create({url:chrome.runtime.getURL('dashboard.html')});return{ok:true};}
   if(m.action==='previewProfile')m={action:'start',config:{action:'like',reaction:'👍 Like',mode:'users',target:m.target,perUser:3,limit:3,delay:20,dailyCap:0,exclude:'',dry:true}};
@@ -251,11 +258,12 @@ chrome.runtime.onMessage.addListener((m,s,respond)=>{
   if(m.action==='allowReactionRetry')return allowReactionRetry();
   if(m.action==='save'){await chrome.storage.local.set({config:m.config});return{ok:true};}
   if(m.action==='start'){
+   if(TESTER&&m.config?.dry===false)throw Error(LIVE_OFF);
    if(m.config?.dry===false){const lic=await AuroraLicense.check();if(!lic.allowed)throw Error(lic.message);}
    if(busy)throw Error('A step is finishing. Try again shortly.');const old=(await chrome.storage.local.get('job')).job;if(['running','paused'].includes(old?.status))throw Error('Stop the current task first.');
    const config=AuroraEngine.config(m.config),queue=AuroraEngine.initial(config);if(!config.dry&&config.action==='like'&&config.reaction!=='Like'&&!await chrome.permissions.contains({permissions:['debugger']}))throw Error('Allow native mouse input in the studio to run this reaction.');if(!queue.length)throw Error('All targets are excluded.');
-   await chrome.storage.local.set({config:m.config});const tab=await taskTab(queue[0].url);
-   const job={version:4,id:crypto.randomUUID(),config,queue,total:queue.length,finished:[],tabId:tab.id,status:'running',counts:{like:0,follow:0,unfollow:0,comment:0,friend:0,join:0,share:0,post:0,shareg:0},done:0,liked:0,previewed:0,skipped:0,seen:[],seenUsers:[],nextAt:Date.now()+2000,message:`${config.dry?'Preview':'Live'} ${config.action} task started. Waiting for Facebook.`};
+   await chrome.storage.local.set({config:m.config});const tab=await taskTab(queue[0].url,TESTER&&s.tab?.url?.startsWith(base)?s.tab.id:null);
+   const job={version:4,id:crypto.randomUUID(),config,queue,total:queue.length,finished:[],tabId:tab.id,status:'running',startedAt:Date.now(),counts:{like:0,follow:0,unfollow:0,comment:0,friend:0,join:0,share:0,post:0,shareg:0},done:0,liked:0,previewed:0,skipped:0,seen:[],seenUsers:[],nextAt:Date.now()+2000,message:`${config.dry?'Preview':'Live'} ${config.action} task started. Waiting for Facebook.`};
    await save(job);await log(job.message);await dlog('info',job.message,{action:config.action,reaction:config.reaction,mode:config.mode,target:String(config.target||'').slice(0,200),limit:config.limit,perUser:config.perUser,scanLimit:config.scanLimit,delay:config.delay,dailyCap:config.dailyCap,preview:config.dry,steps:queue.length});await schedule(job);return{ok:true,message:job.message};
   }
 

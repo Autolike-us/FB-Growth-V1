@@ -6,8 +6,10 @@
     "test": "node tests/planning.test.cjs && node tests/worker.test.cjs && node tests/groups.test.cjs && node tests/license.test.cjs && node tests/support_links.test.cjs",
     "test:browser": "node tests/browser.test.cjs",
     "test:popup": "node tests/popup.test.cjs",
+    "test:tester": "node tests/tester_build.test.cjs",
     "test:today": "node tests/today.test.cjs",
     "package": "node scripts/package.cjs",
+    "package:tester": "node scripts/package.cjs --tester",
     "package:dev": "node scripts/package.cjs --dev",
     "test:license-ui": "node tests/license_ui.test.cjs"
   },
