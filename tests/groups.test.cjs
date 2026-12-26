@@ -14,8 +14,13 @@ check('engine: bad input is refused (no text, no groups, too many groups, bad gr
 check('engine: a preview may use a short wait',cfg({dry:true,delay:10}).delay===10);
 {const job={config:cfg(),queue:E.initial(c),skipped:0,finished:[]};const rules=job.queue.shift();const more=E.expand(job,rules,{blocked:true});check('engine: a group whose rules ban promotion loses its post step and counts as skipped',more.length===0&&job.queue.length===2&&job.queue[0].kind==='grules'&&job.skipped===1&&job.finished[0].note==='group rules');
  const job2={config:cfg(),queue:E.initial(c),skipped:0};const r2=job2.queue.shift();E.expand(job2,r2,{blocked:false});check('engine: a group whose rules are fine keeps its post step',job2.queue.length===3&&job2.queue[0].kind==='gpost');}
-c=cfg({postHow:'multi',batchSize:3,groupList:Array.from({length:7},(_,i)=>({id:'g'+i,name:'Group '+i,text:'ignored'}))});q=E.initial(c);
+c=cfg({ignoreRules:true,postHow:'multi',batchSize:3,groupList:Array.from({length:7},(_,i)=>({id:'g'+i,name:'Group '+i,text:'ignored'}))});q=E.initial(c);
 check('engine: several-groups mode plans one step per batch (the first group opens the box, the rest are ticked by name) and ignores per-group text',q.length===3&&q.every(x=>x.kind==='mpost')&&q[0].gids.join()==='g0,g1,g2'&&q[0].names.join()==='Group 1,Group 2'&&q[2].gids.join()==='g6'&&q[0].text===c.postText);
+{const j={config:cfg({postHow:'multi',batchSize:3,groupList:['a1','b1','c1','d1'].map(id=>({id,name:'N '+id}))}),done:0};j.queue=E.initial(j.config);
+ check('engine: several-groups mode reads the rules of every group before the post they are in',j.queue.map(x=>x.kind+':'+x.gid).join()==='grules:a1,grules:b1,grules:c1,mpost:a1,grules:d1,mpost:d1');
+ const drop=()=>{const st=j.queue.shift();E.expand(j,st,{blocked:true});},pass=()=>{const st=j.queue.shift();E.expand(j,st,{blocked:false});};drop();pass();drop();
+ const mp=j.queue[0];check('engine: groups that ban promotion are taken out of the several-groups post, and the next group opens the box',mp.kind==='mpost'&&mp.gid==='b1'&&mp.gids.join()==='b1'&&mp.names.length===0&&/groups\/b1\/$/.test(mp.url)&&j.skipped===2);
+ j.queue.shift();drop();check('engine: when every group of a post bans promotion the post is dropped',j.queue.length===0&&j.skipped===3);}
 check('engine: a batch is at most 9 groups',cfg({postHow:'multi',batchSize:50,groupList:Array.from({length:20},(_,i)=>({id:'g'+i,name:'G'+i}))}).batchSize===9);
 const sh=(o={})=>E.config({action:'shareg',dry:false,postMode:'assist',delay:120,dailyCap:5,postText:'Fresh out of the oven!',items:[{url:'https://www.facebook.com/reel/111',title:'Sourdough'},{url:'https://www.facebook.com/sunrisebakery/posts/pfbid0abc',title:'Loaf'},{url:'https://m.facebook.com/reel/111?x=1'}],groupList:[{id:'bakers',name:'Bread Bakers'},{id:'foodies',name:'Local Foodies',text:'Own caption'}],...o});
 let sc=sh();check('share: links are cleaned and duplicates dropped, groups get the shared caption or their own, the limit is items × groups',sc.items.length===2&&sc.items[0].kind==='reel'&&sc.items[1].kind==='post'&&sc.groupList[0].text==='Fresh out of the oven!'&&sc.groupList[1].text==='Own caption'&&sc.limit===4);
@@ -39,7 +44,11 @@ document.getElementById('launch').addEventListener('click',()=>{if(document.quer
 const MOCK=`window.data={job:{id:'test',status:'running'},receipts:{},history:[]};window.listeners=[];
 window.chrome={runtime:{id:'extension',onMessage:{addListener:f=>listeners.push(f)},sendMessage:async()=>({ok:true}),getManifest:()=>({version:'9'})},storage:{local:{get:async k=>{const o={};[].concat(k||[]).forEach(x=>{if(x in data)o[x]=structuredClone(data[x]);});return o;},set:async o=>Object.assign(data,structuredClone(o)),remove:async()=>{}}}};
 const nt=window.setTimeout;window.setTimeout=(f,ms,...a)=>nt(f,Math.min(ms||0,1500)*0.5,...a);`;
-(async()=>{const browser=await chromium.launch({executablePath:process.env.CHROMIUM_PATH||'/usr/bin/chromium',headless:true,args:['--no-sandbox','--no-proxy-server']});
+// The browser checks are independent parts: without an argument they run side by side and every check is counted once.
+const PARTS=['posts','rules','links','multi','share','sharebuttons','lists'],part=process.argv[2],on=n=>n===part;
+if(!part){const {spawn}=require('node:child_process'),names=new Set();
+ Promise.all(PARTS.map(n=>new Promise(done=>{let out='';const c=spawn(process.execPath,[__filename,n],{env:process.env});c.stdout.on('data',d=>out+=d);c.stderr.on('data',d=>out+=d);c.on('close',code=>{for(const l of out.split('\n'))if(l.startsWith('PASS '))names.add(l);if(code!==0)console.log('== '+n+' FAILED\n'+out);done(code);});}))).then(codes=>{console.log([...names].join('\n')+'\n\n'+names.size+' group-posting checks passed');process.exit(codes.some(c=>c!==0)?1:0);});
+}else (async()=>{const browser=await chromium.launch({executablePath:process.env.CHROMIUM_PATH||'/usr/bin/chromium',headless:true,args:['--no-sandbox','--no-proxy-server']});
 try{
  const ctx=await browser.newContext({viewport:{width:1200,height:900}}),pg=await ctx.newPage();pg.on('pageerror',e=>{throw e;});
  const open=async(html,url='https://www.facebook.com/groups/bakers/')=>{await pg.unroute('**/*');await pg.route('**/*',r=>r.fulfill({contentType:'text/html; charset=utf-8',body:html}));await pg.goto(url);await pg.addScriptTag({content:MOCK});for(const f of ['selectors.js','engine.js','dom.js','comments.js','content.js','groupposts.js'])await pg.addScriptTag({content:read(f)});};
@@ -48,9 +57,9 @@ try{
  const model=()=>pg.evaluate(()=>({model:window.model,dom:(document.querySelector('[role=textbox]')||{}).textContent,presses:window.presses,dialogs:document.querySelectorAll('[role=dialog]').length}));
  const TEXT='Fresh sourdough Saturday! Pre-order by Friday 6pm.';
  // preview
- await open(GROUP());let r=await step('gpost',{}, {dry:true});check('preview: finds the post box, opens nothing, posts nothing',r.preview&&/Preview/.test(r.message)&&(await model()).dialogs===0);
+ let r,m;if(on('posts')){await open(GROUP());r=await step('gpost',{}, {dry:true});check('preview: finds the post box, opens nothing, posts nothing',r.preview&&/Preview/.test(r.message)&&(await model()).dialogs===0);
  // assisted
- await open(GROUP());r=await step('gpost');let m=await model();
+ await open(GROUP());r=await step('gpost');m=await model();
  check('assisted: the text is put in the box exactly once (even though the editor draws it late) and the step waits for the person',r.wait&&/press Post yourself/.test(r.wait)&&m.model===TEXT&&m.presses===0);
  r=await step('gpost');check('assisted: while the box stays open it keeps waiting and does not type again',r.wait&&(await model()).model===TEXT);
  await pg.evaluate(()=>document.getElementById('postbtn').click());await pg.waitForTimeout(600);r=await step('gpost');
@@ -73,13 +82,14 @@ try{
  // missing box
  await open('<!doctype html><html lang="en"><body><main role="main"><h1>Locked group</h1><div role="button">Joined</div><div role="feed"><div role="article"><p>x</p></div></div></main></body></html>');r=await step('gpost');
  check('no post box: a readable error, nothing posted',/Cannot find the “Write something/.test(r.error||''));
+ }if(on('rules')){
  // rules
  await open('<!doctype html><html lang="en"><body><main role="main"><h1>Bread Bakers</h1><div role="button">Joined</div><div role="article"><p>hi there this is a long enough page body to count as rendered, hi there hi there hi there hi there hi there hi there hi there hi there hi</p></div><h2>Group rules</h2><p>1. Be kind. 2. No self-promotion or advertising without permission. 3. No spam.</p></main></body></html>','https://www.facebook.com/groups/bakers/about');
  r=await step('grules',{url:'https://www.facebook.com/groups/bakers/about'});check('rules: "no self-promotion" is recognised and the group is blocked with the reason',r.blocked===true&&/forbid promotion/.test(r.message));
  await open('<!doctype html><html lang="en"><body><main role="main"><h1>Bread Bakers</h1><div role="button">Joined</div><div role="article"><p>hi there this is a long enough page body to count as rendered, hi there hi there hi there hi there hi there hi there hi there hi there hi</p></div><h2>Group rules</h2><p>1. Be kind. 2. Stay on topic. 3. Sales posts are welcome on Saturdays.</p></main></body></html>','https://www.facebook.com/groups/bakers/about');
  r=await step('grules',{url:'https://www.facebook.com/groups/bakers/about'});check('rules: friendly rules do not block',r.blocked===false);
  await open('<!doctype html><html lang="en"><body><main role="main"><h1>Bread Bakers</h1><div role="article"><p>a long enough page body to count as rendered, a long enough page body to count as rendered, a long enough page body to count as rendered, a long enough page body</p></div></main></body></html>','https://www.facebook.com/groups/bakers/about');
- r=await step('grules',{url:'https://www.facebook.com/groups/bakers/about'});check('rules: a page with no readable rules does not block (and says so)',r.blocked===false&&/could not be read/.test(r.message));
+ r=await step('grules',{url:'https://www.facebook.com/groups/bakers/about'});check('rules: a page with no readable rules does not block (and says so)',r.blocked===false&&/No rules found/.test(r.message));
 
  // flags learned from rules
  const RULES=t=>`<!doctype html><html lang="en"><body><main role="main"><h1>Bread Bakers</h1><div role="button">Joined</div><div role="article"><p>hi there this is a long enough page body to count as rendered, hi there hi there hi there hi there hi there hi there hi there hi there hi</p></div><h2>Group rules</h2><p>${t}</p></main></body></html>`;
@@ -90,6 +100,7 @@ try{
  // a post that lands in the admin queue teaches the same thing
  await open(GROUP('<!--PENDING-->'));await step('gpost');await pg.evaluate(()=>document.getElementById('postbtn').click());await pg.waitForTimeout(500);r=await step('gpost');
  check('flags: a post that went to the admins marks the group as needing approval',r.performed&&await pg.evaluate(()=>data.gpFlags.bakers.approval===true));
+ }if(on('links')){
  // link preview
  const LINK=GROUP().replace('</script></body></html>',`setInterval(()=>{const d=document.querySelector('[role=dialog]');if(!d)return;const ok=window.NEEDSPACE?/youtu\\.be\\/\\S+ $/.test(window.model):/youtu\\.be/.test(window.model);if(ok&&!d.querySelector('#rm')){const x=document.createElement('div');x.id='rm';x.setAttribute('role','button');x.setAttribute('aria-label','Remove link preview');x.textContent='x';d.append(x);}},40);</script></body></html>`);
  const YT='Watch our video https://youtu.be/abc123';
@@ -97,6 +108,7 @@ try{
  await open(LINK);await pg.evaluate(()=>{window.NEEDSPACE=true;});r=await step('gpost',{text:YT});m=await model();
  check('link preview: when Facebook only builds the preview after a space, Aurora types one and the preview appears (text still there once)',r.wait&&!/space bar/.test(r.wait)&&m.model.trim()===YT&&await pg.evaluate(()=>!!document.getElementById('rm')));
  await open(GROUP());r=await step('gpost',{text:YT});check('link preview: if it never appears, the person is told how to fix it (and the text is still in the box once)',r.wait&&/space bar/.test(r.wait)&&(await model()).model.trim()===YT);
+ }
  // Facebook's own "Add groups" (several groups in one post)
  const MG=`<!doctype html><html lang="en"><body><main role="main"><h1>Bread Bakers</h1><div role="button" tabindex="0">Joined</div>
 <div id="launch" role="button" tabindex="0"><span>Write something...</span></div><div role="feed" id="feed"><div role="article"><p>An older post</p></div></div></main>
@@ -115,6 +127,7 @@ function add(d){d.innerHTML='<h2>Add groups</h2><input placeholder="Search group
 document.getElementById('launch').addEventListener('click',()=>{if(document.querySelector('[role=dialog]'))return;const d=document.createElement('div');d.setAttribute('role','dialog');document.body.append(d);window.model='';composer(d);});
 </script></body></html>`;
  const mstep=(over={},cfg={})=>step('mpost',{label:'Bread Bakers +3 more',gid:'bakers',gids:['bakers','g1','g2','g3'],names:['Noticias de todo','Datos Curiosos','Not In The List'],text:TEXT,...over},{postHow:'multi',...cfg});
+ if(on('multi')){
  await open(MG);r=await mstep();m=await model();
  check('several groups: Aurora opens Add groups, ticks the groups by name (searching for them), presses Done, writes the text once, and waits for the person',r.wait&&/2 groups chosen|3 groups chosen/.test(r.wait)&&m.model===TEXT&&m.presses===0&&(await pg.evaluate(()=>window.picked.slice().sort().join('|')))==='Datos Curiosos|Noticias de todo');
  check('several groups: a name that is not in Facebook’s list is reported, not guessed',/could not find: Not In The List/.test(r.wait));
@@ -126,6 +139,7 @@ document.getElementById('launch').addEventListener('click',()=>{if(document.quer
  await open(GROUP());r=await mstep();check('several groups: if the post box has no Add groups button there is a clear error and nothing is posted',/no “Add groups” button/.test(r.error||''));
  r=await step('mpost',{label:'Bread Bakers +3 more',gid:'bakers',gids:['bakers','g1','g2','g3'],names:['A','B','C'],text:TEXT},{postHow:'multi',dry:true});check('several groups: a preview only checks the post box and says how many groups it would add',r.preview&&r.count===4&&/add 3 more groups/.test(r.message));
 
+ }
  // sharing an existing reel to a group (Facebook's own Share → Share to a group)
  const SHAREPAGE=(opts='')=>`<!doctype html><html lang="en"><body><main role="main"><h1>Your reel</h1><div role="article"><p>Sourdough in 30 sec</p>
 <div role="button" tabindex="0" aria-label="Like">Like</div><div role="button" tabindex="0" aria-label="Comment">Comment</div>${/OUTSIDE|NOSHARE|COUNTS/.test(opts)?'':'<div id="sharebtn" role="button" tabindex="0" aria-label="Share">Share</div>'}${/COUNTS/.test(opts)?'<div role="button" tabindex="0" aria-label="Share, 0 shares" style="position:absolute;top:2600px">Share</div><div id="sharebtn" role="button" tabindex="0" aria-label="Share, 22K shares">22K</div><div role="button" aria-label="Shared with Public">Public</div>':''}</div></main>${/OUTSIDE/.test(opts)?'<div role="complementary"><div id="sharebtn" role="button" tabindex="0" aria-label="Share"><span>icon</span></div></div>':''}
@@ -146,6 +160,7 @@ document.addEventListener('click',e=>{if(e.target.closest('#sharebtn')&&!documen
  const REEL='https://www.facebook.com/reel/111';
  const sstep=(over={},cfg={})=>step('sharepair',{url:REEL,label:'Sourdough → Bread Bakers',gid:'bakers',gname:'Bread Bakers',itemKey:'post:111',text:'Fresh out of the oven!',...over},{action:'shareg',...cfg});
  const smodel=()=>pg.evaluate(()=>({model:window.model,presses:window.presses,chosen:window.chosen,dialogs:document.querySelectorAll('[role=dialog]').length}));
+ if(on('share')){
  await open(SHAREPAGE(),REEL);r=await sstep({},{dry:true});check('share: a preview finds the Share button and shares nothing',r.preview&&/would share this to Bread Bakers/.test(r.message)&&(await smodel()).dialogs===0);
  await open(SHAREPAGE(),REEL);r=await sstep();m=await smodel();
  check('share, assisted: Aurora clicks Share, picks “Share to a group”, searches and chooses the group, puts the caption in once, and waits for the person',r.wait&&/ready with your caption/.test(r.wait)&&m.chosen==='Bread Bakers'&&m.model==='Fresh out of the oven!'&&m.presses===0);
@@ -159,6 +174,7 @@ document.addEventListener('click',e=>{if(e.target.closest('#sharebtn')&&!documen
  check('share: a group that holds posts for admins is reported as sent to the admins, and remembered',r.performed&&/admins must approve/.test(r.message)&&await pg.evaluate(()=>data.gpFlags.bakers.approval===true));
  await open(SHAREPAGE(),REEL);r=await sstep({},{postMode:'auto'});
  check('share, automatic: presses Post once and confirms the share',r.performed===true&&(await smodel()).presses===1&&/Shared to Bread Bakers/.test(r.message));
+ }if(on('sharebuttons')){
  await open(SHAREPAGE(),REEL);r=await sstep({gname:'Nope Group'});check('share: a group that is not in Facebook’s list is reported and nothing is shared',/Could not find the group “Nope Group”/.test(r.error||'')&&(await smodel()).presses===0);
  await open(SHAREPAGE('NOGROUP'),REEL);r=await sstep();check('share: if Facebook offers no “Share to a group” for this item the error says so',/no “Share to a group” option/.test(r.error||''));
  await open(SHAREPAGE('NOSHARE'),REEL);r=await sstep();check('share: an item without a Share button gives a clear error',/Cannot find the Share button/.test(r.error||''));
@@ -171,6 +187,7 @@ document.addEventListener('click',e=>{if(e.target.closest('#sharebtn')&&!documen
  await open(SHAREPAGE('NOSHARE'),REEL);r=await sstep();check('share: when the Share button is missing the error lists the buttons Aurora did see, so a report shows what is on the page',/Buttons seen: .*Like.*Comment/.test(r.error||''));
  await open(SHAREPAGE('NOGROUP'),REEL);r=await sstep();check('share: when the menu has no “Share to a group” the error lists the options seen',/Options seen: .*Share to Feed/.test(r.error||''));
  await open(SHAREPAGE(),REEL);r=await sstep({text:''});m=await smodel();check('share: with no caption nothing is typed and the share is still ready for the person',r.wait&&/ready\./.test(r.wait)&&m.model==='');
+ }if(on('lists')){
  // group list
  await open('<!doctype html><html lang="en"><body><main role="main"><a href="/groups/feed/">Your feed</a><a href="/groups/discover/">Discover</a><a href="/groups/create/">Create new group</a><a href="https://www.facebook.com/groups/bakers/">Bread Bakers</a><a href="/groups/123456789/">Local Foodies Austin<br>Last active 2 days ago</a><a href="/groups/bakers/">Bread Bakers</a><a href="/groups/joins/">See all</a></main></body></html>','https://www.facebook.com/groups/joins/');
  r=await send({action:'listGroups'});check('group list: real groups are listed once with their names; feed, discover, create and "see all" are ignored',r.groups&&r.groups.length===2&&r.groups[0].id==='bakers'&&r.groups[1].name==='Local Foodies Austin',JSON.stringify(r));
@@ -214,7 +231,7 @@ document.addEventListener('click',e=>{if(e.target.closest('#sharebtn')&&!documen
  check('tab: "Several groups in one post" shows its box, keeps the wording the same for all, and turns off the per-group AI wording',await ui.evaluate(()=>!document.getElementById('gpMulti').hidden&&document.querySelector('input[name=gpVar][value=same]').checked&&document.getElementById('gpWrite').disabled));
  await ui.fill('#gpBatch','2');await ui.waitForTimeout(100);check('tab: the estimate counts posts, not groups, in that mode',/3 groups in 2 posts of up to 2 groups/.test(await ui.textContent('#gpEst')),await ui.textContent('#gpEst'));
  await ui.check('#gpDry');await ui.fill('#gpText','Fresh sourdough Saturday!');await ui.click('#gpStart');await ui.waitForTimeout(200);const mm=await ui.evaluate(()=>__sent.filter(m=>m.action==='start').pop());
- check('tab: the start message says several-groups mode and the batch size, and the engine accepts it',mm.config.postHow==='multi'&&mm.config.batchSize===2&&E.initial(E.config(JSON.parse(JSON.stringify(mm.config)))).length===2);
+ check('tab: the start message says several-groups mode and the batch size, and the engine accepts it',mm.config.postHow==='multi'&&mm.config.batchSize===2&&E.initial(E.config(JSON.parse(JSON.stringify(mm.config)))).filter(x=>x.kind==='mpost').length===2);
  await ui.click('#groupsTab');await ui.check('input[name=gpHow][value=single]');await ui.uncheck('#gpDry');
  await ui.check('input[name=gpMode][value=assist]');await ui.fill('#gpDelay','7');await ui.check('input[name=gpMode][value=auto]');check('tab: switching to Automatic keeps a delay you typed, and defaults to 2 minutes if you did not',await ui.inputValue('#gpDelay')==='7');
  await ui.check('input[name=gpMode][value=assist]');await ui.fill('#gpDelay','10');
@@ -244,5 +261,6 @@ document.addEventListener('click',e=>{if(e.target.closest('#sharebtn')&&!documen
  await ui.click('#shareTab');await ui.locator('#gpItemGrid input').first().uncheck();await ui.click('.gp-tab[data-tab=reel]');await ui.locator('#gpItemGrid input').nth(0).uncheck();await ui.locator('#gpItemGrid input').nth(2).uncheck();await ui.click('.gp-tab[data-tab=paste]');for(const i of await ui.locator('#gpItemGrid input').all())await i.uncheck();
  await ui.click('#gpStart');check('share tab: with no item chosen it asks for one',/Choose at least one reel or post/.test(await ui.textContent('#gpMsg')));
  await ui.click('#groupsTab');check('post tab: going back shows the post writing form again',await ui.evaluate(()=>document.getElementById('gpItems').hidden&&!document.getElementById('gpHowRow').hidden&&/Your post/.test(document.getElementById('gpH1').textContent)));
+ }
  console.log('\n'+passed+' group-posting checks passed');
 }finally{await browser.close();}})().catch(e=>{console.error(e);process.exit(1);});

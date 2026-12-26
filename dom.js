@@ -22,7 +22,17 @@ const D=globalThis.AuroraDOM={
   for(let p=anchor;p;p=p.parentElement){if(/auto|scroll/.test(getComputedStyle(p).overflowY)&&p.scrollHeight>p.clientHeight+1){p.scrollBy({top:Math.max(300,p.clientHeight*.8),behavior:'instant'});return;}}
   window.scrollBy({top:Math.max(500,innerHeight*.8),behavior:'instant'});
  },
- text(e){return String(e?.getAttribute('aria-label')||e?.innerText||e?.textContent||'').trim().replace(/\s+/g,' ');},
+ text(e){const label=e?.getAttribute('aria-label');return label?this.canonical(label):String(e?.innerText||e?.textContent||'').trim().replace(/\s+/g,' ');},
+ // Facebook now puts the post owner's name in the labels of the post's own buttons ("React with Like to NASA's post", "Comment on NASA's post, 10 comments",
+ // "Share NASA's post", "Send Ana's post"). Turn those back into the plain names used everywhere else. The same buttons under a comment or reply keep their full label.
+ canonical(value){
+  const t=String(value||'').trim().replace(/\s+/g,' '),R='(Like|Love|Care|Haha|Wow|Sad|Angry)';let m;
+  if((m=t.match(new RegExp('^(React with|Remove|Change|You reacted with) '+R+'(?: reaction)? (?:to|from|on|for) (.+)$')))){if(/['’]s? (?:comment|reply)\b/i.test(m[3]))return t;return m[1]==='React with'?m[2]:m[1]+' '+m[2];}
+  if(/^Comment on (?!this (?:post|reel)$)./.test(t)&&!/['’]s? (?:comment|reply)$/i.test(t))return 'Leave a comment';
+  if(/^Share .+/.test(t)&&!/^Share (?:now|to|this|reel|with|in|on|via|your|a|an|as|link|something)\b/i.test(t))return 'Share';
+  if(/^Send .+['’]s? (?:post|reel|video|photo|album|link)\b/i.test(t))return 'Send this to friends';
+  return t;
+ },
  controls(root){return [...(root?.querySelectorAll('button,[role="button"]')||[])].filter(e=>this.visible(e)&&!e.disabled&&e.getAttribute('aria-disabled')!=='true');},
  button(root,...labels){const matches=this.controls(root).filter(e=>labels.includes(this.text(e)));return matches.length===1?matches[0]:null;},
  scope(){const mains=[...document.querySelectorAll('[role="main"],main')].filter(e=>this.visible(e));const score=e=>e.querySelectorAll('[role="article"],[role="feed"],[data-pagelet*="FeedUnit"],h1').length;return mains.sort((a,b)=>score(b)-score(a))[0]||null;},
@@ -39,7 +49,7 @@ const D=globalThis.AuroraDOM={
     const controls=this.ownControls(node),labels=controls.map(e=>this.text(e));
     if(controls.filter(e=>this.reactionControl(e)).length!==1)break;
     const comment=labels.some(t=>/^(Comment|Comments|Comment on this post|Leave a comment|Comment on this reel)$/.test(t))||this.field(node);
-    if(comment&&labels.some(t=>/^(Share|Share this post|Share reel)$/.test(t))){rows.push(node);break;}
+    if(comment&&labels.some(t=>/^(Share|Share this post|Share reel)$|^Send this to friends/.test(t))){rows.push(node);break;}
     if(node===root)break;
    }
   }
@@ -57,7 +67,7 @@ const D=globalThis.AuroraDOM={
   if(foreground.length>1)return null;
   const main=foreground[0]||((photo||media)&&current?document.body:this.scope());if(!main)return null;
   const all=[...main.querySelectorAll('[role="article"]')].filter(e=>this.visible(e)&&!e.matches('[aria-label*="Comment by" i],[data-testid*="comment" i]'));
-  const hasActions=a=>this.reactionButton(a)&&this.ownControls(a).some(e=>/^(Share|Share this post|Share reel)$/.test(this.text(e)))&&(this.field(a)||this.ownControls(a).some(e=>/^(Comment|Comments|Comment on this post|Leave a comment|Comment on this reel)$/.test(this.text(e))));
+  const hasActions=a=>this.reactionButton(a)&&this.ownControls(a).some(e=>/^(Share|Share this post|Share reel)$|^Send this to friends/.test(this.text(e)))&&(this.field(a)||this.ownControls(a).some(e=>/^(Comment|Comments|Comment on this post|Leave a comment|Comment on this reel)$/.test(this.text(e))));
   const matched=all.filter(a=>linksMatch(a)&&hasActions(a));if(matched.length===1)return matched[0];if(matched.length>1)return null;
   if(!current)return null;
   const rows=this.actionRows(main,media);
@@ -89,6 +99,22 @@ const D=globalThis.AuroraDOM={
   // The post box is the largest ancestor that holds this action bar and no other post's: it carries the author, text and permalink.
   const out=cands.map(o=>{let box=o.row;for(let p=o.row.parentElement,i=0;p&&p!==document.body&&i<14;p=p.parentElement,i++){if(cands.some(x=>x!==o&&p.contains(x.row)))break;if(p.matches('[role="feed"],[role="main"],main'))break;box=p;if(p.matches('[role="article"]'))break;}return{...o,box};});
   return out.filter(o=>this.visible(o.row)).sort((a,b)=>a.row.getBoundingClientRect().top-b.row.getBoundingClientRect().top);
+ },
+ // An advert in the home feed: "Ad" or "Sponsored" in the post's header. Facebook sometimes draws that word with separate, shuffled or hidden letters, so read it the way the eye does.
+ isAd(box){
+  if(!box)return false;const AD=/^(ad|sponsored|publicidad|patrocinado|anuncio|sponsorisé|publicité)$/i,top=box.getBoundingClientRect().top;
+  const clean=t=>String(t||'').replace(/[\u200b-\u200f\u2060\ufeff\u034f]/g,'').replace(/[·•\s]+/g,' ').trim();
+  if([...box.querySelectorAll('a[href*="/ads/about"]')].some(e=>this.visible(e)))return true;
+  const drawn=e=>{const r=e.getBoundingClientRect(),out=[];const w=document.createTreeWalker(e,NodeFilter.SHOW_TEXT);for(let n;(n=w.nextNode());){const p=n.parentElement,cs=getComputedStyle(p);if(cs.display==='none'||cs.visibility==='hidden'||cs.opacity==='0')continue;for(let i=0;i<n.data.length;i++){const g=document.createRange();g.setStart(n,i);g.setEnd(n,i+1);const q=g.getBoundingClientRect();if(q.width&&q.top<r.bottom-1&&q.bottom>r.top+1&&q.left>=r.left-1&&q.right<=r.right+1)out.push([q.left,n.data[i]]);}}return out.sort((a,b)=>a[0]-b[0]).map(x=>x[1]).join('');};
+  for(const e of box.querySelectorAll('a,span,use')){
+   if(e.closest('[data-ad-preview="message"],[data-ad-comet-preview="message"],[aria-label*="Comment by" i],h2,h3,h4'))continue;
+   const r=e.getBoundingClientRect();if(r.top-top>130||(e.localName!=='use'&&!this.visible(e)))continue;
+   if(e.localName==='use'){const id=(e.getAttribute('href')||e.getAttribute('xlink:href')||'').replace(/^#/,'');if(id&&AD.test(clean(document.getElementById(id)?.textContent)))return true;continue;}
+   const named=[e.getAttribute('aria-label'),...(e.getAttribute('aria-labelledby')||'').split(/\s+/).filter(Boolean).map(id=>document.getElementById(id)?.textContent)];
+   if([e.innerText,...named].some(t=>AD.test(clean(t))))return true;
+   if(e.localName==='a'&&e.childElementCount&&e.textContent.length<120&&AD.test(clean(drawn(e))))return true;
+  }
+  return false;
  },
  rowKey(o){
   if(this.keys?.has(o.row))return this.keys.get(o.row);
@@ -146,12 +172,22 @@ const D=globalThis.AuroraDOM={
   const row=outer.filter(e=>{for(let p=e.parentElement;p&&p!==a;p=p.parentElement){const t=[...p.querySelectorAll('[role="button"],button,[aria-label]')].map(x=>this.text(x));if(t.some(x=>/^Comment/.test(x))&&t.some(x=>/^(Share|Send)/.test(x)))return true;}return false;});
   return (row.length?row:outer)[0]||null;
  },
+ // "NASA’s post “Today we launched…”": who wrote this post and how it starts, so a person can check the target before going live.
+ postInfo(box){
+  if(!box)return'';const own=e=>this.visible(e)&&!e.closest('[aria-label*="Comment by" i],[aria-label*="Reply by" i],[data-testid*="comment" i]'),tidy=t=>String(t||'').replace(/\s+/g,' ').trim();
+  let who='',what='post';
+  for(const e of box.querySelectorAll('[role="button"][aria-label],button[aria-label]')){if(!own(e))continue;const m=tidy(e.getAttribute('aria-label')).match(/^(?:React with \w+ to|Remove \w+(?: reaction)? from|Change \w+ reaction on|Comment on) (.+?)['’]s? (post|reel|video|photo)\b/i);if(m){who=m[1];what=m[2].toLowerCase();break;}}
+  if(!who){const a=[...box.querySelectorAll('h2 a[href],h3 a[href],h4 a[href],strong a[href],a[data-profile-link]')].find(e=>own(e)&&S.profileURL(e.href)&&tidy(e.innerText));who=tidy(a?.innerText);}
+  const said=[...box.querySelectorAll('[data-ad-preview="message"],[data-ad-comet-preview="message"],div[dir="auto"]')].filter(e=>own(e)&&!e.closest('h2,h3,h4,[role="button"],a')).map(e=>tidy(e.innerText)).find(t=>t.length>3&&t!==who&&!/^facebook$/i.test(t))||'';
+  if(!who&&!said)return'';
+  return(who?who.slice(0,60)+'’s '+what:'a '+what)+(said?' “'+said.slice(0,70)+(said.length>70?'…':'')+'”':' (no text)');
+ },
  describeControls(a){return [...a.querySelectorAll('[role="button"],button,[aria-label]')].filter(e=>this.visible(e)).map(e=>this.text(e).slice(0,24)).filter(Boolean).slice(0,14).join(' | ');},
 
  reactionName(e){
   const names=['Like','Love','Care','Haha','Wow','Sad','Angry'];
   const values=[e.getAttribute('alt'),e.getAttribute('aria-label'),e.getAttribute('title'),e.getAttribute('data-reaction'),e.getAttribute('data-reaction-type'),e.textContent,...[...e.querySelectorAll('[aria-label],[title],img[alt]')].flatMap(n=>[n.getAttribute('aria-label'),n.getAttribute('title'),n.getAttribute('alt')])];
-  for(const value of values){const text=String(value||'').trim();const name=names.find(n=>new RegExp('^(?:React with |Remove )?'+n+'(?: reaction)?$','i').test(text));if(name)return name;}
+  for(const value of values){const text=this.canonical(value);const name=names.find(n=>new RegExp('^(?:React with |Remove )?'+n+'(?: reaction)?$','i').test(text));if(name)return name;}
   return null;
  },
  hover(element){
@@ -225,5 +261,5 @@ const D=globalThis.AuroraDOM={
  submitFor(field){for(let p=field.parentElement,i=0;p&&p!==document.body&&i<7;p=p.parentElement,i++){const b=this.controls(p).find(e=>/^(Comment|Post|Post comment|Send|Reply|Submit)$/i.test(this.text(e))&&!e.contains(field));if(b)return b;}return null;},
  fieldText(f){return 'value'in f?f.value:f.innerText;},
  type(f,text){f.focus();if('value'in f){const proto=f.tagName==='TEXTAREA'?HTMLTextAreaElement.prototype:HTMLInputElement.prototype;Object.getOwnPropertyDescriptor(proto,'value').set.call(f,text);f.dispatchEvent(new InputEvent('input',{bubbles:true,inputType:'insertText',data:text}));}else{document.execCommand('selectAll',false);if(!document.execCommand('insertText',false,text)){f.textContent=text;f.dispatchEvent(new InputEvent('input',{bubbles:true,inputType:'insertText',data:text}));}}},
- warning(){if(/\/(?:login|checkpoint|recover)(?:[/?]|$)/.test(location.pathname)||document.querySelector('input[type="password"]'))return 'Sign in or complete verification on Facebook, then resume.';const lang=document.documentElement.lang;if(lang&&!/^en(?:-|$)/i.test(lang))return 'Use Facebook in English so action labels can be verified.';const zones=[...document.querySelectorAll('[role="alert"],[role="alertdialog"],[role="dialog"],h1,h2')].filter(e=>this.visible(e));for(const e of zones){const text=e.innerText||e.textContent||'';if(/temporarily blocked|you.re temporarily blocked|we limit how often|you can.t use this feature|account restricted|try again later|confirm your identity|security check|enter the code|captcha|verify you.re human/i.test(text))return 'Facebook requested a restriction or verification. Check the task tab before resuming.';}return null;}
+ warning(){if(/\/(?:login|checkpoint|recover)(?:[/?]|$)/.test(location.pathname)||document.querySelector('input[type="password"]'))return 'Sign in or complete verification on Facebook, then resume.';const lang=document.documentElement.lang;if(lang&&!/^en(?:-|$)/i.test(lang))return 'Use Facebook in English so action labels can be verified. (On Facebook: your picture → Settings & privacy → Language → English, then press Resume. Your own posts and comments can be in any language.)';const zones=[...document.querySelectorAll('[role="alert"],[role="alertdialog"],[role="dialog"],h1,h2')].filter(e=>this.visible(e));for(const e of zones){const text=e.innerText||e.textContent||'';if(/temporarily blocked|you.re temporarily blocked|we limit how often|you can.t use this feature|account restricted|try again later|confirm your identity|security check|enter the code|captcha|verify you.re human/i.test(text))return 'Facebook requested a restriction or verification. Check the task tab before resuming.'+(/temporarily blocked|we limit how often|you can.t use this feature|account restricted/i.test(text)?' Facebook says this account is limited.':'');}return null;}
 };})();

@@ -1,5 +1,38 @@
 # Changelog
 
+## 1.5.2 — Ads are named when skipped
+- An advert that Facebook redraws while the page scrolls was left out without a word. It is now listed (“Skipped: … is an ad”) and counted, once.
+
+## 1.5.1 — Real dates, no ads
+- “Read names and audience” now takes a reel's date from your profile, because Facebook shows none on the reel's own page.
+- Adverts in the home feed are skipped (“… is an ad”).
+- The home feed follows the task limit only; “Posts per target” no longer stops it early.
+- When several group rules match, the rule about promotion is quoted before one about selling a single thing.
+
+## 1.5.0 — See it before it goes live
+- Previews and history name the post: “Preview: would comment “Lovely!” on Alice’s post “Spring sale starts today””.
+- Daily limits are on by default: 30 actions, and separately 10 group posts or shares. 0 still means no limit. A 0 remembered from before becomes 30 once.
+- If Facebook says the account is limited, live tasks stay off for 24 hours, also after Resume. Preview keeps working, and “I checked Facebook” lifts it.
+- One more look right before the click: a post that already has your reaction is never pressed, because that button would remove it.
+- Groups tab: the promotion rule is quoted, “your post is waiting” is shown, and Aurora warns “You posted in Garden Club 2 days ago” before you start.
+- “Read names and audience” opens your reels and posts and shows their caption, date and who can see them. Items that are not public are skipped when sharing to groups, with the reason.
+- New “Check Facebook” page: tells you which parts of Facebook Aurora still recognises. It clicks nothing.
+- Saved posts: keep a group post with its groups and load it again.
+- The message for Facebook in another language now says how to switch it to English.
+
+## 1.4.7 — Rules in Spanish, only your own posts
+- Group rules written in Spanish are now read too (“Prohibido hacer publicidad”, “No se permite promocionar…”), as is “aprobado por un administrador”. Before, only English wording was recognised.
+- “Load my posts” leaves out posts friends wrote on your timeline, and names each post by its text. If your posts are all reels, it says so.
+- The comment preview shows which comment would go on each post.
+
+## 1.4.6 — Facebook's new button names
+- Fixed: reacting, commenting and sharing from pages, hashtags and the home feed stopped with “No posts appeared”. Facebook now puts the owner's name in its button labels (“React with Like to NASA…”), which Aurora did not recognise. Buttons under comments are still left alone.
+- Several groups in one post now reads each group's rules first and leaves out the groups that ban promotion, like the one-by-one mode.
+- “Load my groups” no longer lists groups you only asked to join.
+- “Load my posts” points at a post's date link so Facebook fills in its address (Facebook leaves it empty until then).
+- Stop and Pause keep their message when a step was still finishing. The debug report now says where Resume was pressed.
+- A group without rules now says “No rules found”, and a skipped group quotes the promotion rule when there is one.
+
 ## 1.4.5 — Same calm pace for Automatic
 - Automatic group posting and sharing now use the same 1–2 minute wait as Assisted (default 2 minutes; minimum 1 minute).
 - Automatic mode no longer forces a daily limit. The limit defaults to 0 = no limit; set one only if you want it.

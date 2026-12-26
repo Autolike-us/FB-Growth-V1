@@ -6,13 +6,20 @@ const hash=t=>{let h=5381;for(const ch of String(t))h=((h<<5)+h+ch.charCodeAt(0)
 
 /* ---------- group rules ---------- */
 const BAN=/\b(no|not allowed|prohibit\w*|forbid\w*|ban\w*|don.?t|do not|never|without permission)\b[^.\n]{0,60}\b(self[- ]?promo\w*|promot\w*|advertis\w*|spam\w*|solicit\w*|selling|business (posts|links|ads))\b|\b(self[- ]?promo\w*|promotion\w*|advertis\w*|spam\w*|solicitation)\b[^.\n]{0,60}\b(not allowed|prohibited|forbidden|banned|will be removed|is not permitted|are not permitted|not permitted)\b/i;
+// The same rules written in Spanish (Facebook's buttons are in English, but admins write their rules in their own language).
+const ES_PROMO='(?:auto ?promoci|promoci[oó]n|promocionar|promocionales|publicidad|publicitari|anunci(?:ar|o|os)(?![a-zñ])|spam|vender|ventas?(?![a-zñ])|comercial)';
+const BAN_ES=new RegExp('(?:(?:^|[^a-zñ])no (?:se (?:permit|acept|admit|puede)|est[aá]n? permitid|hacer|publicar|poner|subir|promocionar|vender|anunciar|spam|publicidad|promoci|ventas)|prohibid|proh[ií]be|evit(?:a|e|ar|en)(?![a-zñ])|sin permiso)[^.\\n]{0,60}'+ES_PROMO+'|(?:^|[^a-zñ])no (?:al? |hacer |m[aá]s )?'+ES_PROMO+'|'+ES_PROMO+'[^.\\n]{0,60}(?:prohibid|no (?:se permit|est[aá]n? permitid)|ser[aá]n? (?:eliminad|borrad|expulsad|banead))','i');
+const banIn=t=>[t.match(BAN),t.match(BAN_ES)].filter(Boolean).sort((a,b)=>a.index-b.index)[0]||null;
+const APPROVAL_ES=/aprobad[oa]s? por (?:un |una |el |la |los |las )?(?:admin|moderador)|(?:pendientes?|requieren?|necesitan?) (?:de )?(?:la )?aprobaci[oó]n/i;
 // "All posts must be approved by an admin" (rules) or the "Pending admin approval" banner (you already have a post waiting) mean this group holds posts for admins.
 const APPROVAL=/(posts?|content|submissions?)[^.\n]{0,50}\b(must|need(?:s)?|have to|will|are|is)\b[^.\n]{0,30}\b(approved|reviewed|approval|moderated)\b|\badmin approval\b|\bapproved by (an? )?(admin|moderator)s?\b|pending admin approval/i;
 function readRules(){
- const text=document.body.innerText||'';const at=text.search(/group rules/i),approval=APPROVAL.test(text);
+ const text=document.body.innerText||'';const at=text.search(/group rules/i),approval=APPROVAL.test(text)||APPROVAL_ES.test(text);
  if(at<0)return{found:false,blocked:false,reason:'',approval};
- const block=text.slice(at,at+4000),m=block.match(BAN);
- return{found:true,blocked:!!m,reason:m?norm(block.slice(Math.max(0,m.index-20),m.index+m[0].length+40)).slice(0,160):'',approval};
+ const block=text.slice(at,at+4000),bans=block.split('\n').filter(l=>banIn(l)),
+  // Several rules can match: quote the one about promotion itself before one about selling a particular thing.
+  own=bans.find(l=>/promo|advertis|publici|anunci/i.test(l))||bans.find(l=>/selling|solicit|business|vend|venta|comercial/i.test(l)),m=banIn(own||block);
+ return{found:true,blocked:!!m,reason:m?norm((own||block).slice(Math.max(0,m.index-20),m.index+m[0].length+40)).slice(0,160):'',approval};
 }
 /* What Aurora has learned about each group, shown as chips and filters in the studio (promoBan, approval). */
 async function saveFlags(gid,patch){try{const {gpFlags={}}=await chrome.storage.local.get('gpFlags');gpFlags[gid]={...gpFlags[gid],...patch,time:Date.now()};await chrome.storage.local.set({gpFlags});}catch{}}
@@ -118,9 +125,9 @@ const state={key:null,startedAt:0,note:'',count:1,names:[]};
 const MAX_WAIT=15*60*1000;
 async function rules(s,c,H){
  await H.until(()=>document.body.innerText.length>200,H.id,12000);
- const r=readRules();await saveFlags(s.gid,{promoBan:r.blocked,approval:r.approval,rulesRead:r.found});
+ const r=readRules();await saveFlags(s.gid,{promoBan:r.blocked,approval:r.approval,rulesRead:r.found,rule:r.reason,checked:Date.now()});
  if(r.blocked)return{blocked:true,message:`Skipped ${s.label}: its rules forbid promotion (“${r.reason}”). Nothing was posted.`};
- return{blocked:false,message:(r.found?`Rules of ${s.label} read: no ban on promotion found.`:`Rules of ${s.label} could not be read; continuing.`)+(r.approval?' Posts here are held for admin approval.':'')};
+ return{blocked:false,message:(r.found?`Rules of ${s.label} read: no ban on promotion found.`:`No rules found on the About page of ${s.label}; continuing.`)+(r.approval?' Posts here are held for admin approval.':'')};
 }
 const POSTED_PENDING=/pending|awaiting|waiting for (admin|approval)|submitted for approval|admins? (will|must) (review|approve)|post is being reviewed/i;
 async function outcome(s,H,snippet){
@@ -140,7 +147,7 @@ async function record(s,key,H,o){
  const now=Date.now();receipts[key]={status:'confirmed',phase:'posted',time:now};
  for(const gid of (s.gids||[s.gid]))receipts['post:'+gid+':'+hash(s.text)]={status:'confirmed',phase:'posted',time:now};
  await chrome.storage.local.set({receipts});
- await saveFlags(s.gid,{approval:!!o.pending});
+ for(const gid of (s.gids||[s.gid]))await saveFlags(gid,gid===s.gid?{approval:!!o.pending,waiting:!!o.pending}:{});
 }
 const doneMsg=(s,o)=>{
  const n=state.count||1,where=s.kind==='mpost'?(n>1?`${s.label.split(' +')[0]} and ${n-1} other group${n===2?'':'s'}`:s.label.split(' +')[0]):s.label;
@@ -159,7 +166,8 @@ async function post(s,c,H){
   if(D.headerMatch(/^(Cancel request|Request sent)\b/i))return{message:`Skipped ${s.label}: your request to join is still pending.`};
   const {receipts={}}=await chrome.storage.local.get('receipts');
   if(receipts[key])return{message:`Skipped ${s.label}: Aurora already posted or tried this exact text here. Nothing sent again.`};
-  if(APPROVAL.test(document.body.innerText||''))await saveFlags(s.gid,{approval:true});
+  // The banner Facebook shows on a group's page while a post of yours waits for its admins.
+  {const t=document.body.innerText||'',waits=/pending admin approval|your posts? (?:is|are) pending|\b\d+ pending posts?\b/i.test(t);await saveFlags(s.gid,{waiting:waits,...(APPROVAL.test(t)?{approval:true}:{})});}
  }
  if(c.dry){
   const l=await until(launcher,id,8000);
@@ -218,7 +226,7 @@ async function post(s,c,H){
 /* ---------- share an existing reel or post to a group (Facebook's own Share → Share to a group) ---------- */
 // Facebook labels the button with its counter ("Share, 22K shares"), so the count is allowed; "Shared with Public" and "Share now" are not it.
 const SHARE_BTN=/^share(, ?[\d.,]+ ?[kmb]? shares?)?\.?$|^share this( reel| post| video)?\.?$|^send this to friends or post it on your profile\.?$/i;
-const labelOf=e=>norm(e.getAttribute('aria-label')||D.text(e));
+const labelOf=e=>norm(D.text(e));
 // A reel page can hold several cards (the one you see and its neighbours): take the Share button nearest to the middle of the screen.
 function shareButton(){
  const ok=e=>D.visible(e)&&!e.closest('[role="dialog"]')&&!/comment/i.test(e.getAttribute('aria-label')||'');
@@ -268,8 +276,28 @@ async function shareOutcome(H,{windowClosed=false}={}){
 }
 async function recordShare(s,key,o){
  const {receipts={}}=await chrome.storage.local.get('receipts');receipts[key]={status:'confirmed',phase:'shared',time:Date.now()};await chrome.storage.local.set({receipts});
- if(o.pending)await saveFlags(s.gid,{approval:true});
+ if(o.pending)await saveFlags(s.gid,{approval:true,waiting:true});
 }
+// What a reel or post says about itself on its own page: its caption, its date and who can see it ("Shared with Public").
+const mid=e=>{const r=e.getBoundingClientRect();return Math.hypot(r.left+r.width/2-innerWidth/2,r.top+r.height/2-innerHeight/2);};
+const DATE=/^(just now|yesterday.*|\d{1,2} ?(m|h|d|w|y|mins?|hrs?|hours?|days?|weeks?|years?)|(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]* \d{1,2}(, \d{4})?( at .*)?)$/i;
+function itemInfo(){
+ const free=e=>D.visible(e)&&!e.closest('[role="banner"],[role="navigation"],[aria-label*="Comment by" i],[aria-label*="Notification" i]');
+ const aud=[...document.querySelectorAll('[aria-label^="Shared with" i],[title^="Shared with" i],[alt^="Shared with" i]')].filter(free).sort((a,b)=>mid(a)-mid(b))[0];
+ const audience=norm(aud&&(aud.getAttribute('aria-label')||aud.getAttribute('title')||aud.getAttribute('alt'))).replace(/^shared with /i,'').slice(0,40);
+ const texts=[...document.querySelectorAll('[data-ad-preview="message"],[data-ad-comet-preview="message"]')].concat([...document.querySelectorAll('div[dir="auto"],span[dir="auto"]')]).filter(e=>free(e)&&!e.closest('h1,h2,h3,h4,[role="button"],a,[role="dialog"]'));
+ const shown=e=>{const r=e.getBoundingClientRect();return r.bottom>0&&r.top<innerHeight;};
+ let title=texts.filter(shown).map(e=>norm(e.innerText)).find(t=>t.length>5&&!/^(facebook|reels?|public|follow|like|comment|share|original audio|shared with)\b/i.test(t)&&!/^[\d.,]+ ?[kmb]?( (views|likes|comments|shares))?$/i.test(t))||'';
+ if(!title){const t=norm(document.title.replace(/^\(\d+\+?\)\s*/,'').replace(/\s*[|•-]\s*Facebook\s*$/i,''));if(t&&!/^(facebook|reels?|video|watch)$/i.test(t))title=t;}
+ const date=norm([...document.querySelectorAll('a,span,abbr')].filter(e=>free(e)&&shown(e)).map(e=>norm(e.innerText)).find(t=>t.length<40&&DATE.test(t)));
+ return{title:title.slice(0,70),audience,date};
+}
+const notPublic=i=>!!i?.audience&&!/^(public|everyone|anyone)\b/i.test(i.audience);
+async function saveInfo(key,info){try{const {gpItemInfo={}}=await chrome.storage.local.get('gpItemInfo');gpItemInfo[key]={...info,date:info.date||gpItemInfo[key]?.date||'',time:Date.now()};const all=Object.entries(gpItemInfo).sort((a,b)=>b[1].time-a[1].time).slice(0,300);await chrome.storage.local.set({gpItemInfo:Object.fromEntries(all)});}catch{}}
+chrome.runtime.onMessage.addListener((m,s,reply)=>{
+ if(m.action!=='itemInfo'||s.id!==chrome.runtime.id||s.tab)return;
+ (async()=>{let i=itemInfo();for(let t=0;t<8000&&!(i.audience&&i.title);t+=500){await sleep(500);i=itemInfo();}await saveInfo(m.key,i);return i;})().then(r=>reply(r),e=>reply({error:e.message}));return true;
+});
 async function sharePair(s,c,H){
  const{id,T,active,until}=H;
  if(!await until(()=>document.querySelector('[role="main"]')||D.scope(),id,15000))throw Error('Facebook did not render this item.');
@@ -279,11 +307,13 @@ async function sharePair(s,c,H){
  if(!resuming){
   const {receipts={}}=await chrome.storage.local.get('receipts');
   if(receipts[key])return{message:`Skipped: this was already shared to ${where}. Nothing sent again.`};
+  await until(shareButton,id,4000);const info=itemInfo();await saveInfo(s.itemKey,info);s.about=info.title?`“${info.title}”`:'';
+  if(notPublic(info))return{message:`Skipped: ${s.about||'this item'} is shared with “${info.audience}”, not with everyone, so people in ${where} may not be able to see it. Change its audience to Public on Facebook and try again. Nothing was shared.`};
  }
  if(c.dry){
   const b=await until(shareButton,id,12000);
   if(!b)throw Error('Cannot find the Share button on this item. Check that it can be shared. Buttons seen: '+buttonsSeen());
-  return{preview:true,message:`Preview: would share this to ${where}${text?' with your caption':''}. Nothing was shared.`};
+  return{preview:true,message:`Preview: would share ${s.about||'this'} to ${where}${text?' with your caption':''}. Nothing was shared.`};
  }
  if(resuming){
   if(composer()||groupPicker()||D.dialogs().length){
@@ -337,27 +367,71 @@ async function sharePair(s,c,H){
 }
 
 /* ---------- the reels and posts on the person's profile (to choose what to share) ---------- */
+// Facebook leaves the address out of a post's date link until the pointer or the keyboard reaches it. Point at those links (no click) so the address appears.
+async function wakeLinks(asked,shapes){
+ const rows=D.feedRows();let woken=0;
+ for(const {box} of rows){
+  const links=[...box.querySelectorAll('a')].filter(a=>D.visible(a)&&!a.closest('[aria-label*="Comment by" i]'));if(links.some(a=>S.postURL(a.href)))continue;
+  for(const a of links.slice(0,12)){
+   const h=a.getAttribute('href')||'';shapes.add(h.replace(/^https?:\/\/[^/]+/,'').replace(/=[^&#]*/g,'=…').replace(/[\w.\-]{4,}/g,w=>/^(groups|posts|photo|photos|reel|videos|permalink|story_fbid|fbid|profile|hashtag|watch|user|php|__cft__|__tn__)$/.test(w)?w:'x').slice(0,50)||'(none)');
+   if(asked.has(a)||(h&&!/^(#|\?|https:\/\/www\.facebook\.com\/?[#?])/.test(h)))continue;
+   asked.add(a);woken++;const o={bubbles:true,cancelable:true,view:window};
+   for(const e of [new PointerEvent('pointerover',{...o,pointerType:'mouse'}),new MouseEvent('mouseover',o),new MouseEvent('mousemove',o),new FocusEvent('focusin',{bubbles:true})])a.dispatchEvent(e);
+  }
+ }
+ if(woken)await sleep(500);
+ return{cards:rows.length,woken};
+}
+// A reel's own page shows no date, but the same reel on your profile does. Scrolls the profile and reads the date next to each wanted reel or post.
+async function itemDates(keys){
+ const want=new Set(keys),dates={},asked=new WeakSet(),shapes=new Set();let stale=0,cards=0,height=0;
+ for(let t=0;t<12000&&!D.feedRows().length;t+=500)await sleep(500);
+ for(let i=0;i<20&&want.size&&stale<4;i++){
+  const w=await wakeLinks(asked,shapes);cards=Math.max(cards,w.cards);
+  for(const {box} of D.feedRows()){
+   const links=[...box.querySelectorAll('a[href]')].filter(a=>!a.closest('[aria-label*="Comment by" i]')),hit=links.map(a=>S.postURL(a.href)).filter(Boolean).map(u=>S.pageKey(u)).find(k=>want.has(k));if(!hit)continue;
+   const said=e=>[e.innerText,e.getAttribute('aria-label'),...(e.getAttribute('aria-labelledby')||'').split(/\s+/).filter(Boolean).map(id=>document.getElementById(id)?.textContent)].map(norm);
+   const date=[...box.querySelectorAll('a,span,abbr')].filter(e=>D.visible(e)&&!e.closest('[aria-label*="Comment by" i],[data-ad-preview="message"],[data-ad-comet-preview="message"]')).flatMap(said).find(t=>t&&t.length<40&&DATE.test(t));
+   if(date){dates[hit]=date;want.delete(hit);}
+  }
+  const h=document.scrollingElement.scrollHeight;stale=h===height&&scrollY+innerHeight>=h-50?stale+1:0;height=h;
+  if(want.size){window.scrollBy(0,Math.max(700,innerHeight));await sleep(900);}
+ }
+ const {gpItemInfo={}}=await chrome.storage.local.get('gpItemInfo');for(const [k,date] of Object.entries(dates))gpItemInfo[k]={...(gpItemInfo[k]||{}),date,time:Date.now()};await chrome.storage.local.set({gpItemInfo});
+ return{found:Object.keys(dates).length,missing:want.size,cards};
+}
+chrome.runtime.onMessage.addListener((m,s,reply)=>{if(m.action!=='itemDates'||s.id!==chrome.runtime.id||s.tab)return;itemDates(m.keys||[]).then(r=>reply(r),e=>reply({error:e.message}));return true;});
 async function listItems(kind,onProgress){
- const map=new Map();let stale=0;
+ const map=new Map(),asked=new WeakSet();let stale=0,cards=0,woken=0;const shapes=new Set();
  const GENERIC_T=/^(reel tile preview|reel|video|photo|image|unread)$/i;
+ // A friend's post on your timeline is not yours to share: compare the post's author with the owner of this profile. Unknown stays in the list.
+ const others=new Set(),asReel=new Set(),rowsNow=()=>kind==='post'?D.feedRows():[];
+ const byOther=box=>{
+  const a=box&&[...box.querySelectorAll('h2 a[href],h3 a[href],h4 a[href],strong a[href]')].find(e=>D.visible(e)&&S.profileURL(e.href)&&norm(e.innerText));if(!a)return false;
+  if(S.profileURL(a.href)===S.profileURL(location.href))return false;
+  const me=norm([...document.querySelectorAll('[role="main"] h1,h1')].filter(h=>D.visible(h)).map(h=>h.innerText).find(t=>norm(t)&&!/^(facebook|notifications|chats)$/i.test(norm(t)))).toLowerCase(),who=norm(a.innerText).toLowerCase();
+  return !!me&&!me.startsWith(who);
+ };
  const read=()=>{
-  const root=document.querySelector('[role="main"]')||document.body;
+  const rows=rowsNow(),root=document.querySelector('[role="main"]')||document.body;
   for(const a of root.querySelectorAll('a[href]')){
    // never the notification list or menus ("Unread Your reel is ready to view…"), only tiles on the page itself
    if(a.closest('[role="navigation"],[role="banner"],[role="dialog"],[role="menu"],[role="complementary"],[aria-label*="Notification" i]'))continue;
-   const pu=S.postURL(a.href);if(!pu)continue;const isReel=/\/reel\/\d+/.test(pu);if(kind==='reel'?!isReel:isReel)continue;
-   const key=S.pageKey(pu);if(map.has(key))continue;
-   const art=a.closest('[role="article"]')||a.parentElement,img=a.querySelector('img')||art?.querySelector('img');
+   const pu=S.postURL(a.href);if(!pu)continue;const isReel=/\/reel\/\d+/.test(pu),key=S.pageKey(pu);if(kind==='post'&&isReel)asReel.add(key);if(kind==='reel'?!isReel:isReel)continue;
+   if(map.has(key)||others.has(key))continue;const card=rows.find(r=>r.box.contains(a))?.box;if(kind==='post'&&byOther(card)){others.add(key);continue;}
+   const art=a.closest('[role="article"]')||card||a.parentElement,img=a.querySelector('img')||art?.querySelector('img');
    if(/(^|\s)(unread|ready to view)/i.test(norm(a.innerText||'')))continue;
    if(kind==='reel'&&!img&&!a.querySelector('video'))continue;
-   let title=norm((String(art?.innerText||'').split('\n').find(l=>l.trim().length>3&&!/^(like|comment|share|\d)/i.test(l.trim()))||a.getAttribute('aria-label')||img?.alt||'')).slice(0,70);
+   const said=kind==='post'&&art?norm([...art.querySelectorAll('[data-ad-preview="message"],[data-ad-comet-preview="message"],div[dir="auto"]')].filter(e=>D.visible(e)&&!e.closest('h2,h3,h4,[role="button"],[aria-label*="Comment by" i]')).map(e=>e.innerText).find(t=>norm(t).length>3&&!/^facebook$/i.test(norm(t)))):'';
+   let title=(said||norm((String(art?.innerText||'').split('\n').find(l=>l.trim().length>3&&!/^(like|comment|share|facebook$|\d)/i.test(l.trim())&&!(kind==='post'&&[...(art?.querySelectorAll('h2,h3,h4')||[])].some(h=>norm(h.innerText)===norm(l))))||a.getAttribute('aria-label')||img?.alt||''))).slice(0,70);
    if(GENERIC_T.test(title)||/ready to view/i.test(title))title='';
    map.set(key,{url:pu,kind,title:title||(isReel?'Reel '+(map.size+1):'Post '+(map.size+1)),thumb:String(img?.src||'').slice(0,500)});}};
+ const wake=async()=>{const w=await wakeLinks(asked,shapes);cards=Math.max(cards,w.cards);woken+=w.woken;};
  const scroller=()=>[document.scrollingElement,...document.querySelectorAll('[role="main"],div')].find(e=>e&&e.scrollHeight>e.clientHeight+200&&/auto|scroll|visible/.test(getComputedStyle(e).overflowY)&&e.clientHeight>300)||document.scrollingElement;
- for(let i=0;i<30&&stale<4&&map.size<60;i++){const before=map.size;read();stale=map.size===before?stale+1:0;try{onProgress&&onProgress(map.size);}catch{}scroller().scrollBy(0,Math.max(700,innerHeight));window.scrollBy(0,Math.max(700,innerHeight));await sleep(900);}
+ for(let i=0;i<30&&stale<4&&map.size<60;i++){const before=map.size;if(kind==='post')await wake();read();stale=map.size===before?stale+1:0;try{onProgress&&onProgress(map.size);}catch{}scroller().scrollBy(0,Math.max(700,innerHeight));window.scrollBy(0,Math.max(700,innerHeight));await sleep(900);}
  read();
  const links=[...document.querySelectorAll('a[href]')].filter(a=>S.postURL(a.href));
- return{items:[...map.values()].slice(0,60),diag:{postLinks:links.length,path:location.pathname}};
+ return{items:[...map.values()].slice(0,60),diag:{postLinks:links.length,path:location.pathname,...(kind==='post'?{cards,woken,byOthers:others.size,reels:asReel.size,linkShapes:[...shapes].slice(0,12)}:{})}};
 }
 chrome.runtime.onMessage.addListener((m,s,reply)=>{
  if(m.action!=='listItems'||s.id!==chrome.runtime.id||s.tab)return;
@@ -366,20 +440,25 @@ chrome.runtime.onMessage.addListener((m,s,reply)=>{
 
 /* ---------- the groups the person belongs to ---------- */
 const GENERIC=/^(groups?|see all|create (new )?group|discover|your groups|your feed|joined|manage|notifications?|more|see more|join|\d+)$/i;
-function readGroups(map){
- for(const a of document.querySelectorAll('a[href*="/groups/"]')){
-  const u=S.groupURL(a.href);if(!u)continue;const id=new URL(u).pathname.split('/')[2];if(map.has(id))continue;
+// Groups you only asked to join (or were invited to) are listed on the same page under their own heading, with a "Cancel request" button. They are not yours yet.
+const NOT_MINE=/pending|request|invit|suggested/i,MINE=/joined|you manage|your groups/i;
+const waiting=(a,id)=>{for(let p=a.parentElement,i=0;p&&i<8;p=p.parentElement,i++){if([...p.querySelectorAll('a[href*="/groups/"]')].some(l=>{const u=S.groupURL(l.href);return u&&new URL(u).pathname.split('/')[2]!==id;}))return false;if([...p.querySelectorAll('[role="button"],button')].some(b=>/^(cancel request|request sent|requested|pending)$/i.test(D.text(b))))return true;}return false;};
+function readGroups(map,out){
+ let skip=false;
+ for(const a of document.querySelectorAll('h1,h2,h3,[role="heading"],a[href*="/groups/"]')){
+  if(!a.matches('a')){if(!a.closest('a')&&!a.querySelector('a[href*="/groups/"]')){const t=norm(a.innerText||'');if(MINE.test(t))skip=false;else if(NOT_MINE.test(t))skip=true;}continue;}
+  const u=S.groupURL(a.href);if(!u)continue;const id=new URL(u).pathname.split('/')[2];if(skip||waiting(a,id)){out.add(id);continue;}if(map.has(id))continue;
   const lines=String(a.innerText||a.getAttribute('aria-label')||'').split('\n').map(norm).filter(Boolean);const name=lines.find(l=>!GENERIC.test(l)&&l.length>1&&l.length<=120);
   if(name)map.set(id,{id,name});
  }
 }
 async function listGroups(onProgress){
- const map=new Map();let stale=0;
+ const map=new Map(),out=new Set();let stale=0;
  const scroller=()=>[document.scrollingElement,...document.querySelectorAll('[role="main"],div')].find(e=>e&&e.scrollHeight>e.clientHeight+200&&/auto|scroll|visible/.test(getComputedStyle(e).overflowY)&&e.clientHeight>300)||document.scrollingElement;
- for(let i=0;i<40&&stale<4;i++){const before=map.size;readGroups(map);stale=map.size===before?stale+1:0;try{onProgress&&onProgress(map.size);}catch{}const sc=scroller();sc.scrollBy(0,Math.max(700,innerHeight));window.scrollBy(0,Math.max(700,innerHeight));await sleep(900);}
- readGroups(map);
+ for(let i=0;i<40&&stale<4;i++){const before=map.size;readGroups(map,out);stale=map.size===before?stale+1:0;try{onProgress&&onProgress(map.size);}catch{}const sc=scroller();sc.scrollBy(0,Math.max(700,innerHeight));window.scrollBy(0,Math.max(700,innerHeight));await sleep(900);}
+ readGroups(map,out);for(const id of out)map.delete(id);
  const links=[...document.querySelectorAll('a[href*="/groups/"]')];
- return{groups:[...map.values()].slice(0,300),diag:{groupLinks:links.length,sample:links.slice(0,6).map(a=>(a.getAttribute('href')||'').replace(/^https?:\/\/[^/]+/,'').slice(0,60)),path:location.pathname}};
+ return{groups:[...map.values()].slice(0,300),diag:{groupLinks:links.length,notJoined:out.size,sample:links.slice(0,6).map(a=>(a.getAttribute('href')||'').replace(/^https?:\/\/[^/]+/,'').slice(0,60)),path:location.pathname}};
 }
 chrome.runtime.onMessage.addListener((m,s,reply)=>{
  if(m.action!=='listGroups'||s.id!==chrome.runtime.id||s.tab)return;
