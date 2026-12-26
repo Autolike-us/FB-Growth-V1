@@ -1,5 +1,16 @@
 # Changelog
 
+## 1.5.0 — See it before it goes live
+- Previews and history name the post: “Preview: would comment “Lovely!” on Alice’s post “Spring sale starts today””.
+- Daily limits are on by default: 30 actions, and separately 10 group posts or shares. 0 still means no limit. A 0 remembered from before becomes 30 once.
+- If Facebook says the account is limited, live tasks stay off for 24 hours, also after Resume. Preview keeps working, and “I checked Facebook” lifts it.
+- One more look right before the click: a post that already has your reaction is never pressed, because that button would remove it.
+- Groups tab: the promotion rule is quoted, “your post is waiting” is shown, and Aurora warns “You posted in Garden Club 2 days ago” before you start.
+- “Read names and audience” opens your reels and posts and shows their caption, date and who can see them. Items that are not public are skipped when sharing to groups, with the reason.
+- New “Check Facebook” page: tells you which parts of Facebook Aurora still recognises. It clicks nothing.
+- Saved posts: keep a group post with its groups and load it again.
+- The message for Facebook in another language now says how to switch it to English.
+
 ## 1.4.7 — Rules in Spanish, only your own posts
 - Group rules written in Spanish are now read too (“Prohibido hacer publicidad”, “No se permite promocionar…”), as is “aprobado por un administrador”. Before, only English wording was recognised.
 - “Load my posts” leaves out posts friends wrote on your timeline, and names each post by its text. If your posts are all reels, it says so.

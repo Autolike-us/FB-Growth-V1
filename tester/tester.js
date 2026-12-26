@@ -32,13 +32,13 @@ button{font:inherit;cursor:pointer;border:1px solid #999;background:#f4f4f4;colo
 <label for="text">Post text / caption</label><textarea id="text" rows="2"></textarea>
 <button id="rules">Check rules</button><button class="go" id="post">▶ Preview post to groups</button><button id="multi">▶ Preview several groups in one post</button>
 <h2>C · Share to groups</h2>
-<button id="loadReels">Load my reels</button><button id="loadPosts">Load my posts</button> <span id="in"></span>
+<button id="loadReels">Load my reels</button><button id="loadPosts">Load my posts</button><button id="readItems">Read names and audience (ticked items)</button> <span id="in"></span>
 <div class="list" id="items" hidden></div>
 <label for="links">Or paste reel / post links (one per line)</label><textarea id="links" rows="2"></textarea>
 <button class="go" id="share">▶ Preview share to groups</button>
 <h2>D · Results</h2>
 <div class="s" id="results">No run yet.</div>
-<button id="showBtn">Show the Aurora button again</button><button id="refresh">Update debug report</button>
+<button id="health">Check Facebook</button><button id="labels">List button names (for languages)</button><button id="showBtn">Show the Aurora button again</button><button id="refresh">Update debug report</button>
 <label for="report">Debug report (copy this into your report)</label><textarea id="report" rows="6" readonly></textarea>
 </div></div>`;
 document.documentElement.append(host);
@@ -64,6 +64,9 @@ $('post').onclick=()=>groupTask({action:'post',postText:$('text').value,ignoreRu
 $('multi').onclick=()=>groupTask({action:'post',postHow:'multi',batchSize:9,postText:$('text').value});
 $('share').onclick=()=>groupTask({action:'shareg',postText:$('text').value,ignoreRules:false,items:[...items.filter(i=>T.items.includes(i.url)),...$('links').value.split(/\s+/).filter(Boolean).map(url=>({url}))]});
 $('loadGroups').onclick=()=>send({action:'tester:listGroups'});
+$('health').onclick=()=>send({action:'tester:health'});
+$('readItems').onclick=()=>{if(!T.items.length){note='REFUSED: tick at least one reel or post first.';return paint();}return send({action:'tester:readItems',urls:T.items});};
+$('labels').onclick=()=>{const D=globalThis.AuroraDOM,out=new Set();for(const e of document.querySelectorAll('[role="button"],button,[role="menuitem"],[role="textbox"],[aria-placeholder]')){if(!D.visible(e))continue;const t=String(e.getAttribute('aria-label')||e.getAttribute('aria-placeholder')||e.innerText||'').replace(/\s+/g,' ').trim();if(t&&t.length<120)out.add(t);}$('report').value='PAGE '+location.pathname+'\nLANGUAGE '+document.documentElement.lang+'\n'+[...out].slice(0,120).join('\n');};
 $('loadReels').onclick=()=>send({action:'tester:listItems',kind:'reel'});
 $('loadPosts').onclick=()=>send({action:'tester:listItems',kind:'post'});
 for(const [id,a] of [['pause','pause'],['resume','resume'],['stop','stop'],['skip','skipTarget']])$(id).onclick=()=>send({action:'tester:'+a});
@@ -73,18 +76,20 @@ $('groups').onchange=e=>{const id=e.target.dataset.id;T.groups=T.groups.filter(x
 $('items').onchange=e=>{const u=e.target.dataset.id;T.items=T.items.filter(x=>x!==u);if(e.target.checked)T.items.push(u);keep();};
 let drawn='';
 async function paint(){
- const x=await get(['job','history','gpLoad','gpItemsLoad','gpFlags']),job=x.job,st=job?.status,c=job?.config||{};
+ const x=await get(['job','history','gpLoad','gpItemsLoad','gpFlags','health','gpItemInfo','gpInfoLoad']),job=x.job,st=job?.status,c=job?.config||{};
  $('status').textContent=(note?note+'\n':'')+(job?`STATUS: ${st.toUpperCase()}\nTASK: ${c.action} · ${c.mode} · preview\nDONE: ${job.done||0}/${c.limit}   SKIPPED: ${job.skipped||0}   LEFT: ${st==='completed'?0:job.queue?.length||0}\nMESSAGE: ${job.message}`:'Ready. No task has run yet.');
  $('pause').disabled=st!=='running';$('resume').disabled=$('skip').disabled=st!=='paused';$('stop').disabled=!['running','paused'].includes(st);
  const say=l=>!l?'':l.state==='running'?`Loading… ${l.n||0} found`:l.state==='done'?`Loaded ${l.n}`:'FAILED: '+l.error;
  $('gn').textContent=say(x.gpLoad);$('in').textContent=x.gpItemsLoad?(x.gpItemsLoad.kind==='reel'?'Reels: ':'Posts: ')+say(x.gpItemsLoad):'';
  groups=x.gpLoad?.groups||[];items=x.gpItemsLoad?.items||[];
- const flag=g=>{const f=x.gpFlags?.[g.id];return !f?' [not checked]':(f.approval?' [admin approval]':'')+(f.promoBan?' [bans promotion]':'')+(f.rulesRead&&!f.approval&&!f.promoBan?' [rules read]':'');};
+ const flag=g=>{const f=x.gpFlags?.[g.id];return !f?' [not checked]':(f.approval?' [admin approval]':'')+(f.promoBan?' [bans promotion: '+(f.rule||'')+']':'')+(f.waiting?' [your post is waiting]':'')+(f.rulesRead&&!f.approval&&!f.promoBan?' [rules read]':'');};
  const row=(id,on,label)=>`<label class="c"><input type="checkbox" data-id="${esc(id)}" ${on?'checked':''}> ${esc(label)}</label>`;
- const g=groups.map(v=>row(v.id,T.groups.includes(v.id),v.name+flag(v))).join(''),i=items.map(v=>row(v.url,T.items.includes(v.url),v.kind.toUpperCase()+' '+v.title)).join('');
+ const about=v=>{const i=x.gpItemInfo?.[AuroraSelectors.pageKey(v.url)];return i?`${i.title||v.title} [${i.date||'no date'}] [audience: ${i.audience||'unknown'}]`:v.title;};
+ const g=groups.map(v=>row(v.id,T.groups.includes(v.id),v.name+flag(v))).join(''),i=items.map(v=>row(v.url,T.items.includes(v.url),v.kind.toUpperCase()+' '+about(v))).join('');
  if(g+i!==drawn){drawn=g+i;$('groups').innerHTML=g;$('items').innerHTML=i;$('groups').hidden=!g;$('items').hidden=!i;}
- if(job){const since=(x.history||[]).filter(h=>h.time>=(job.startedAt||0)).slice(-25);$('results').textContent=since.map((h,n)=>`${n+1}. ${h.message}`).join('\n')||'Working…';}
+ if(x.health&&(!job||x.health.time>(job.startedAt||0)))$('results').textContent='FACEBOOK CHECK: '+x.health.state+'\n'+x.health.rows.map(r=>(r.ok?'WORKING ':'PROBLEM ')+r.name+(r.detail?' · '+r.detail:'')).join('\n');
+ else if(job){const since=(x.history||[]).filter(h=>h.time>=(job.startedAt||0)).slice(-25);$('results').textContent=since.map((h,n)=>`${n+1}. ${h.message}`).join('\n')||'Working…';}
 }
-chrome.storage.onChanged.addListener((ch,a)=>{if(a!=='local')return;if(ch.job||ch.gpLoad||ch.gpItemsLoad||ch.gpFlags||ch.history)paint();if(ch.job&&['paused','completed','stopped'].includes(ch.job.newValue?.status))report();});
+chrome.storage.onChanged.addListener((ch,a)=>{if(a!=='local')return;if(ch.health||ch.gpItemInfo||ch.job||ch.gpLoad||ch.gpItemsLoad||ch.gpFlags||ch.history)paint();if(ch.job&&['paused','completed','stopped'].includes(ch.job.newValue?.status))report();});
 paint();report();
 })();

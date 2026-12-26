@@ -51,6 +51,8 @@ if(c.action==='join'){
  }
 }
 throw Error('Unsupported account action.');}
+// Say which post it is, in previews and in the history: "Preview: Like on NASA’s post “Today we…”".
+const named=(r,info)=>!r||!info||!r.message?r:{...r,message:/target post/.test(r.message)?r.message.replace(/(?:the )?target post/,()=>info):r.message+' ['+info+']'};
 async function likePost(root,key,s,c,id){
  let target=await until(()=>D.reactionButton(root()),id,4000);if(!target)throw Error('Cannot identify a unique post reaction control. Use Check page.');
  if(D.reacted(target))return{message:'Skipped: post already has your reaction.'};if(D.reacted(target)!==false)throw Error('Cannot read the post reaction state. No click sent.');
@@ -90,6 +92,8 @@ async function likePost(root,key,s,c,id){
  return perform(key,id,async()=>{let point=null;if(c.reaction!=='Like')await wait(350);
   // The palette animates open and Facebook draws tooltips over it: wait for the icon to settle instead of failing on the first look.
   for(let t=0;t<14&&!point;t++){await active(id);if(c.reaction!=='Like'){const ch=D.reactionChoice(c.reaction,target);if(ch)pick=ch.element;}point=D.point(pick)||(c.reaction!=='Like'?D.pointByReaction(pick,c.reaction):null);if(!point){if(t===6&&c.reaction!=='Like')D.hover(target);await wait(250);}}
+  // Last look before the click: on a post that already has your reaction this same button would take it away.
+  if(D.reacted(target)!==false||/^(?:Remove|Change|You reacted)\b/i.test(target.getAttribute('aria-label')||''))throw Object.assign(Error('This post already has your reaction. No click sent.'),{noClick:true});
   if(!point)throw Object.assign(Error('The reaction choice is covered or outside the visible post. No click sent.'),{noClick:true});if(c.reaction==='Like'){pick.click();return;}const result=await chrome.runtime.sendMessage({action:'nativeReactionClick',jobId:id,url:s.url,reaction:c.reaction,x:point.x,y:point.y});if(!result?.ok)throw Object.assign(Error(result?.error||'Native reaction input returned no result.'),{noClick:result?.noClick===true});},()=>{const scope=root()||(confirmationScope?.isConnected?confirmationScope:null);const b=(target.isConnected&&D.selectedReaction(target)?target:null)||D.reactionButton(scope);const selected=D.selectedReaction(b);if(selected)T('selected reaction',selected);return selected===c.reaction;},'Reacted '+c.reaction+' to post.');
 }
 async function commentPost(root0,key,c,id){
@@ -99,7 +103,7 @@ async function commentPost(root0,key,c,id){
  const opener=()=>D.ownControls(root()).filter(e=>/^(Comment|Comments|Comment on this post|Leave a comment|Write a comment)/i.test(D.text(e)))[0]||null;
  if(!field){
   const target=opener();
-  if(c.dry&&target)return{preview:true,message:'Preview: would comment '+await quote()+'. Comment control available; editor not opened. Nothing typed or posted.'};
+  if(c.dry&&target)return{preview:true,message:'Preview: would comment '+await quote()+' on target post. Comment control available; editor not opened. Nothing typed or posted.'};
   if(target){await active(id);D.reveal(target);await wait(400);target.click();field=await until(()=>D.field(root()),id,6000);}
  }
  if(!field){T('No comment editor. Opener:',opener()?D.text(opener()):'none','| dialogs',D.dialogs().length,'| editable boxes:',[...document.querySelectorAll('[contenteditable="true"],textarea')].filter(e=>D.visible(e)).map(e=>(e.getAttribute('aria-label')||e.getAttribute('placeholder')||e.tagName).slice(0,36)).join(' ; ')||'none');return{message:'Skipped: a unique comment editor is unavailable.'};}
@@ -154,9 +158,10 @@ async function sharePost(root,key,c,id){
  },()=>[...document.querySelectorAll('[role="alert"],[role="status"]')].some(e=>D.visible(e)&&/shared/i.test(e.innerText))||!menus().length,'Shared post to your feed.');
 }
 async function engage(s,c,id){const root=()=>D.postRoot(s.url);if(!await until(root,id,12000))throw Error('Post content did not render as a unique target. No action sent.');const author=D.author(root());if(author&&AuroraEngine.excluded(author,'',c))return{message:'Skipped: excluded post author.'};const who=D.actor()||'browser',key=who+':'+c.action+':'+S.pageKey(s.url)+(c.action==='like'?':'+c.reaction:'');
-if(c.action==='like')return likePost(root,key,s,c,id);
-if(c.action==='comment')return commentPost(root,key,c,id);
-if(c.action==='share')return sharePost(root,key,c,id);throw Error('Unsupported post action.');}
+const info=D.postInfo(root());
+if(c.action==='like')return named(await likePost(root,key,s,c,id),info);
+if(c.action==='comment')return named(await commentPost(root,key,c,id),info);
+if(c.action==='share')return named(await sharePost(root,key,c,id),info);throw Error('Unsupported post action.');}
 // Feed mode: work down the page the way a person does. Take the first post not handled yet, react/comment in place, then scroll on.
 const feedIgnored=new Set();
 async function closeDialogs(id,s){
@@ -187,7 +192,7 @@ async function feedRun(s,c,id,seen){
   const author=D.author(cur.box);
   if(author&&AuroraEngine.excluded(author,'',c))return{key,url,message:'Skipped: excluded post author.'};
   const who=D.actor()||'browser',pk=S.pageKey(url)===S.pageKey(s.url)?key:S.pageKey(url);
-  T('Feed post',key);
+  T('Feed post',key);const info=D.postInfo(cur.box);
   let r;
   try{
    if(c.action==='like')r=await likePost(()=>find()?.row,who+':like:'+pk+':'+c.reaction,s,c,id);
@@ -203,10 +208,24 @@ async function feedRun(s,c,id,seen){
     const b=D.reactionButton(find()?.row);if(b&&D.reacted(b)===true)return{key,url,performed:true,message:'Reacted to post (could not confirm it is '+c.reaction+'; check Facebook).'};return{key,url,message:'Skipped: reaction click was sent but could not be confirmed. Check this post on Facebook.'};}
    throw e;
   }finally{if(c.action!=='like')await closeDialogs(id,s);}
-  return{...r,key,url};
+  return{...named(r,info),key,url};
  }
  return{end:true,message:'Stopped after scrolling 80 times without finishing this feed.'};
 }
 async function step(s,c,id,seen=[]){await active(id);if(S.pageKey(location.href)!==S.pageKey(s.url))throw Error('Facebook changed targets. Nothing submitted.');T('Step',s.kind,c.action);if(s.kind==='feed')return feed(s,c,id,new Set(seen));if(s.kind==='posts')return collectPosts(s,c,id);if(s.kind==='account')return account(s,c,id);if(s.kind==='engage')return engage(s,c,id);if(['gpost','mpost','grules','sharepair'].includes(s.kind)&&globalThis.AuroraGroupPost)return globalThis.AuroraGroupPost.run(s,c,{id,T,active,until});throw Error('Unknown task step.');}
 globalThis.AuroraDiagnose=()=>{const root=D.postRoot(location.href),mark=x=>x?'✓':'✗';return['Aurora Facebook page check','English interface: '+mark(/^en/.test(document.documentElement.lang)),'Page container: '+mark(D.scope()),'Profile/group header: '+mark(D.header()?.querySelector('h1,[role="heading"]')),'Unique post container: '+mark(root),'Article elements: '+document.querySelectorAll('[role="article"]').length,'Main containers: '+document.querySelectorAll('[role="main"],main').length,'Discoverable feed posts: '+D.feedPosts().length,'Recognized post links: '+[...document.querySelectorAll('a[href]')].filter(a=>S.postURL(a.href)).length,'Post reaction control: '+mark(root&&D.reactionButton(root)),'Reaction layout: '+JSON.stringify(D.controlLayout(root&&D.reactionButton(root))),'Selected reaction: '+(root&&D.selectedReaction(D.reactionButton(root))||'not identifiable'),'Comment editor: '+mark(root&&D.field(root)),'Visible dialogs: '+D.dialogs().length,'Warning: '+(D.warning()||'none')].join('\n');};
-chrome.runtime.onMessage.addListener((m,s,reply)=>{if(m.action!=='step'||s.id!==chrome.runtime.id||s.tab||!s.url?.startsWith('chrome-extension://'+chrome.runtime.id+'/'))return;if(locked){reply({wait:'Waiting for the current step.'});return;}locked=true;trace=[];step(m.step,m.config,m.jobId,m.seen).then(r=>reply({...r,trace}),e=>reply({error:e.message,trace,diag:AuroraDiagnose(),stack:String(e.stack||'').split('\n').slice(0,4).join('\n')})).finally(()=>locked=false);return true;});})();
+// "Check Facebook": looks at the open page and says which parts Aurora can read. It never clicks anything.
+async function health(page){
+ const rows=[],add=(name,ok,detail)=>rows.push({name,ok,detail:detail||''}),look=async(fn,ms)=>{for(let t=0;t<ms;t+=500){const v=fn();if(v)return v;await wait(500);}return null;};
+ const w=D.warning();if(w){add('Facebook page',false,w);return rows;}
+ if(page==='home'){
+  await look(()=>D.feedRows().length,15000);const r=D.feedRows(),any=re=>r.some(o=>D.ownControls(o.row).some(e=>re.test(D.text(e))));
+  add('Find posts',r.length>0,r.length?r.length+' found':D.probe());if(!r.length)return rows;
+  add('Like button',r.some(o=>D.reacted(o.like)!==null));add('Comment button',r.some(o=>D.field(o.row))||any(/^(Comment|Leave a comment|Write a comment)/i));add('Share button',any(/^(Share|Send this to friends)/i));
+ }else if(page==='joins'){const n=()=>[...document.querySelectorAll('a[href*="/groups/"]')].filter(a=>S.groupURL(a.href)).length;await look(()=>n()>0,10000);add('List of groups',n()>0,n()?'':'No groups were found. This is normal if you have not joined any.');}
+ else if(page==='group'){const l=await look(()=>globalThis.AuroraGroupPost?.launcher(),12000);add('Post box of a group',!!l,l?'':'The “Write something…” box was not found in the first group of your list.');}
+ return rows;
+}
+chrome.runtime.onMessage.addListener((m,s,reply)=>{if(m.action!=='step'||s.id!==chrome.runtime.id||s.tab||!s.url?.startsWith('chrome-extension://'+chrome.runtime.id+'/'))return;if(locked){reply({wait:'Waiting for the current step.'});return;}locked=true;trace=[];step(m.step,m.config,m.jobId,m.seen).then(r=>reply({...r,trace}),e=>reply({error:e.message,trace,diag:AuroraDiagnose(),stack:String(e.stack||'').split('\n').slice(0,4).join('\n')})).finally(()=>locked=false);return true;});
+chrome.runtime.onMessage.addListener((m,s,reply)=>{if(m.action!=='health'||s.id!==chrome.runtime.id||s.tab)return;health(m.page).then(rows=>reply({rows}),e=>reply({error:e.message}));return true;});
+})();

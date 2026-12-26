@@ -123,7 +123,7 @@ const state={key:null,startedAt:0,note:'',count:1,names:[]};
 const MAX_WAIT=15*60*1000;
 async function rules(s,c,H){
  await H.until(()=>document.body.innerText.length>200,H.id,12000);
- const r=readRules();await saveFlags(s.gid,{promoBan:r.blocked,approval:r.approval,rulesRead:r.found});
+ const r=readRules();await saveFlags(s.gid,{promoBan:r.blocked,approval:r.approval,rulesRead:r.found,rule:r.reason,checked:Date.now()});
  if(r.blocked)return{blocked:true,message:`Skipped ${s.label}: its rules forbid promotion (“${r.reason}”). Nothing was posted.`};
  return{blocked:false,message:(r.found?`Rules of ${s.label} read: no ban on promotion found.`:`No rules found on the About page of ${s.label}; continuing.`)+(r.approval?' Posts here are held for admin approval.':'')};
 }
@@ -145,7 +145,7 @@ async function record(s,key,H,o){
  const now=Date.now();receipts[key]={status:'confirmed',phase:'posted',time:now};
  for(const gid of (s.gids||[s.gid]))receipts['post:'+gid+':'+hash(s.text)]={status:'confirmed',phase:'posted',time:now};
  await chrome.storage.local.set({receipts});
- await saveFlags(s.gid,{approval:!!o.pending});
+ for(const gid of (s.gids||[s.gid]))await saveFlags(gid,gid===s.gid?{approval:!!o.pending,waiting:!!o.pending}:{});
 }
 const doneMsg=(s,o)=>{
  const n=state.count||1,where=s.kind==='mpost'?(n>1?`${s.label.split(' +')[0]} and ${n-1} other group${n===2?'':'s'}`:s.label.split(' +')[0]):s.label;
@@ -164,7 +164,8 @@ async function post(s,c,H){
   if(D.headerMatch(/^(Cancel request|Request sent)\b/i))return{message:`Skipped ${s.label}: your request to join is still pending.`};
   const {receipts={}}=await chrome.storage.local.get('receipts');
   if(receipts[key])return{message:`Skipped ${s.label}: Aurora already posted or tried this exact text here. Nothing sent again.`};
-  if(APPROVAL.test(document.body.innerText||''))await saveFlags(s.gid,{approval:true});
+  // The banner Facebook shows on a group's page while a post of yours waits for its admins.
+  {const t=document.body.innerText||'',waits=/pending admin approval|your posts? (?:is|are) pending|\b\d+ pending posts?\b/i.test(t);await saveFlags(s.gid,{waiting:waits,...(APPROVAL.test(t)?{approval:true}:{})});}
  }
  if(c.dry){
   const l=await until(launcher,id,8000);
@@ -273,8 +274,28 @@ async function shareOutcome(H,{windowClosed=false}={}){
 }
 async function recordShare(s,key,o){
  const {receipts={}}=await chrome.storage.local.get('receipts');receipts[key]={status:'confirmed',phase:'shared',time:Date.now()};await chrome.storage.local.set({receipts});
- if(o.pending)await saveFlags(s.gid,{approval:true});
+ if(o.pending)await saveFlags(s.gid,{approval:true,waiting:true});
 }
+// What a reel or post says about itself on its own page: its caption, its date and who can see it ("Shared with Public").
+const mid=e=>{const r=e.getBoundingClientRect();return Math.hypot(r.left+r.width/2-innerWidth/2,r.top+r.height/2-innerHeight/2);};
+function itemInfo(){
+ const free=e=>D.visible(e)&&!e.closest('[role="banner"],[role="navigation"],[aria-label*="Comment by" i],[aria-label*="Notification" i]');
+ const aud=[...document.querySelectorAll('[aria-label^="Shared with" i],[title^="Shared with" i],[alt^="Shared with" i]')].filter(free).sort((a,b)=>mid(a)-mid(b))[0];
+ const audience=norm(aud&&(aud.getAttribute('aria-label')||aud.getAttribute('title')||aud.getAttribute('alt'))).replace(/^shared with /i,'').slice(0,40);
+ const texts=[...document.querySelectorAll('[data-ad-preview="message"],[data-ad-comet-preview="message"]')].concat([...document.querySelectorAll('div[dir="auto"],span[dir="auto"]')]).filter(e=>free(e)&&!e.closest('h1,h2,h3,h4,[role="button"],a,[role="dialog"]'));
+ const shown=e=>{const r=e.getBoundingClientRect();return r.bottom>0&&r.top<innerHeight;};
+ let title=texts.filter(shown).map(e=>norm(e.innerText)).find(t=>t.length>5&&!/^(facebook|reels?|public|follow|like|comment|share|original audio|shared with)\b/i.test(t)&&!/^[\d.,]+ ?[kmb]?( (views|likes|comments|shares))?$/i.test(t))||'';
+ if(!title){const t=norm(document.title.replace(/^\(\d+\+?\)\s*/,'').replace(/\s*[|•-]\s*Facebook\s*$/i,''));if(t&&!/^(facebook|reels?|video|watch)$/i.test(t))title=t;}
+ const DATE=/^(just now|yesterday.*|\d{1,2} ?(m|h|d|w|y|mins?|hrs?|hours?|days?|weeks?|years?)|(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]* \d{1,2}(, \d{4})?( at .*)?)$/i;
+ const date=norm([...document.querySelectorAll('a,span,abbr')].filter(e=>free(e)&&shown(e)).map(e=>norm(e.innerText)).find(t=>t.length<40&&DATE.test(t)));
+ return{title:title.slice(0,70),audience,date};
+}
+const notPublic=i=>!!i?.audience&&!/^(public|everyone|anyone)\b/i.test(i.audience);
+async function saveInfo(key,info){try{const {gpItemInfo={}}=await chrome.storage.local.get('gpItemInfo');gpItemInfo[key]={...info,time:Date.now()};const all=Object.entries(gpItemInfo).sort((a,b)=>b[1].time-a[1].time).slice(0,300);await chrome.storage.local.set({gpItemInfo:Object.fromEntries(all)});}catch{}}
+chrome.runtime.onMessage.addListener((m,s,reply)=>{
+ if(m.action!=='itemInfo'||s.id!==chrome.runtime.id||s.tab)return;
+ (async()=>{let i=itemInfo();for(let t=0;t<8000&&!(i.audience&&i.title);t+=500){await sleep(500);i=itemInfo();}await saveInfo(m.key,i);return i;})().then(r=>reply(r),e=>reply({error:e.message}));return true;
+});
 async function sharePair(s,c,H){
  const{id,T,active,until}=H;
  if(!await until(()=>document.querySelector('[role="main"]')||D.scope(),id,15000))throw Error('Facebook did not render this item.');
@@ -284,11 +305,13 @@ async function sharePair(s,c,H){
  if(!resuming){
   const {receipts={}}=await chrome.storage.local.get('receipts');
   if(receipts[key])return{message:`Skipped: this was already shared to ${where}. Nothing sent again.`};
+  await until(shareButton,id,4000);const info=itemInfo();await saveInfo(s.itemKey,info);s.about=info.title?`“${info.title}”`:'';
+  if(notPublic(info))return{message:`Skipped: ${s.about||'this item'} is shared with “${info.audience}”, not with everyone, so people in ${where} may not be able to see it. Change its audience to Public on Facebook and try again. Nothing was shared.`};
  }
  if(c.dry){
   const b=await until(shareButton,id,12000);
   if(!b)throw Error('Cannot find the Share button on this item. Check that it can be shared. Buttons seen: '+buttonsSeen());
-  return{preview:true,message:`Preview: would share this to ${where}${text?' with your caption':''}. Nothing was shared.`};
+  return{preview:true,message:`Preview: would share ${s.about||'this'} to ${where}${text?' with your caption':''}. Nothing was shared.`};
  }
  if(resuming){
   if(composer()||groupPicker()||D.dialogs().length){
