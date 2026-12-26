@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.4.7 — Rules in Spanish, only your own posts
+- Group rules written in Spanish are now read too (“Prohibido hacer publicidad”, “No se permite promocionar…”), as is “aprobado por un administrador”. Before, only English wording was recognised.
+- “Load my posts” leaves out posts friends wrote on your timeline, and names each post by its text. If your posts are all reels, it says so.
+- The comment preview shows which comment would go on each post.
+
 ## 1.4.6 — Facebook's new button names
 - Fixed: reacting, commenting and sharing from pages, hashtags and the home feed stopped with “No posts appeared”. Facebook now puts the owner's name in its button labels (“React with Like to NASA…”), which Aurora did not recognise. Buttons under comments are still left alone.
 - Several groups in one post now reads each group's rules first and leaves out the groups that ban promotion, like the one-by-one mode.

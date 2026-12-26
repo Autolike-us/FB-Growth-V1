@@ -6,12 +6,17 @@ const hash=t=>{let h=5381;for(const ch of String(t))h=((h<<5)+h+ch.charCodeAt(0)
 
 /* ---------- group rules ---------- */
 const BAN=/\b(no|not allowed|prohibit\w*|forbid\w*|ban\w*|don.?t|do not|never|without permission)\b[^.\n]{0,60}\b(self[- ]?promo\w*|promot\w*|advertis\w*|spam\w*|solicit\w*|selling|business (posts|links|ads))\b|\b(self[- ]?promo\w*|promotion\w*|advertis\w*|spam\w*|solicitation)\b[^.\n]{0,60}\b(not allowed|prohibited|forbidden|banned|will be removed|is not permitted|are not permitted|not permitted)\b/i;
+// The same rules written in Spanish (Facebook's buttons are in English, but admins write their rules in their own language).
+const ES_PROMO='(?:auto ?promoci|promoci[oó]n|promocionar|promocionales|publicidad|publicitari|anunci(?:ar|o|os)(?![a-zñ])|spam|vender|ventas?(?![a-zñ])|comercial)';
+const BAN_ES=new RegExp('(?:(?:^|[^a-zñ])no (?:se (?:permit|acept|admit|puede)|est[aá]n? permitid|hacer|publicar|poner|subir|promocionar|vender|anunciar|spam|publicidad|promoci|ventas)|prohibid|proh[ií]be|evit(?:a|e|ar|en)(?![a-zñ])|sin permiso)[^.\\n]{0,60}'+ES_PROMO+'|(?:^|[^a-zñ])no (?:al? |hacer |m[aá]s )?'+ES_PROMO+'|'+ES_PROMO+'[^.\\n]{0,60}(?:prohibid|no (?:se permit|est[aá]n? permitid)|ser[aá]n? (?:eliminad|borrad|expulsad|banead))','i');
+const banIn=t=>[t.match(BAN),t.match(BAN_ES)].filter(Boolean).sort((a,b)=>a.index-b.index)[0]||null;
+const APPROVAL_ES=/aprobad[oa]s? por (?:un |una |el |la |los |las )?(?:admin|moderador)|(?:pendientes?|requieren?|necesitan?) (?:de )?(?:la )?aprobaci[oó]n/i;
 // "All posts must be approved by an admin" (rules) or the "Pending admin approval" banner (you already have a post waiting) mean this group holds posts for admins.
 const APPROVAL=/(posts?|content|submissions?)[^.\n]{0,50}\b(must|need(?:s)?|have to|will|are|is)\b[^.\n]{0,30}\b(approved|reviewed|approval|moderated)\b|\badmin approval\b|\bapproved by (an? )?(admin|moderator)s?\b|pending admin approval/i;
 function readRules(){
- const text=document.body.innerText||'';const at=text.search(/group rules/i),approval=APPROVAL.test(text);
+ const text=document.body.innerText||'';const at=text.search(/group rules/i),approval=APPROVAL.test(text)||APPROVAL_ES.test(text);
  if(at<0)return{found:false,blocked:false,reason:'',approval};
- const block=text.slice(at,at+4000),lines=block.split('\n').filter(l=>BAN.test(l)),own=lines.find(l=>/promo|advertis|selling|solicit|business/i.test(l)),m=(own&&own.match(BAN))||block.match(BAN);
+ const block=text.slice(at,at+4000),own=block.split('\n').find(l=>banIn(l)&&/promo|advertis|selling|solicit|business|publici|anunci|vend|venta|comercial/i.test(l)),m=banIn(own||block);
  return{found:true,blocked:!!m,reason:m?norm((own||block).slice(Math.max(0,m.index-20),m.index+m[0].length+40)).slice(0,160):'',approval};
 }
 /* What Aurora has learned about each group, shown as chips and filters in the studio (promoBan, approval). */
@@ -340,17 +345,26 @@ async function sharePair(s,c,H){
 async function listItems(kind,onProgress){
  const map=new Map(),asked=new WeakSet();let stale=0,cards=0,woken=0;const shapes=new Set();
  const GENERIC_T=/^(reel tile preview|reel|video|photo|image|unread)$/i;
+ // A friend's post on your timeline is not yours to share: compare the post's author with the owner of this profile. Unknown stays in the list.
+ const others=new Set(),asReel=new Set(),rowsNow=()=>kind==='post'?D.feedRows():[];
+ const byOther=box=>{
+  const a=box&&[...box.querySelectorAll('h2 a[href],h3 a[href],h4 a[href],strong a[href]')].find(e=>D.visible(e)&&S.profileURL(e.href)&&norm(e.innerText));if(!a)return false;
+  if(S.profileURL(a.href)===S.profileURL(location.href))return false;
+  const me=norm([...document.querySelectorAll('[role="main"] h1,h1')].filter(h=>D.visible(h)).map(h=>h.innerText).find(t=>norm(t)&&!/^(facebook|notifications|chats)$/i.test(norm(t)))).toLowerCase(),who=norm(a.innerText).toLowerCase();
+  return !!me&&!me.startsWith(who);
+ };
  const read=()=>{
-  const root=document.querySelector('[role="main"]')||document.body;
+  const rows=rowsNow(),root=document.querySelector('[role="main"]')||document.body;
   for(const a of root.querySelectorAll('a[href]')){
    // never the notification list or menus ("Unread Your reel is ready to view…"), only tiles on the page itself
    if(a.closest('[role="navigation"],[role="banner"],[role="dialog"],[role="menu"],[role="complementary"],[aria-label*="Notification" i]'))continue;
-   const pu=S.postURL(a.href);if(!pu)continue;const isReel=/\/reel\/\d+/.test(pu);if(kind==='reel'?!isReel:isReel)continue;
-   const key=S.pageKey(pu);if(map.has(key))continue;
-   const art=a.closest('[role="article"]')||(kind==='post'&&D.feedRows().find(r=>r.box.contains(a))?.box)||a.parentElement,img=a.querySelector('img')||art?.querySelector('img');
+   const pu=S.postURL(a.href);if(!pu)continue;const isReel=/\/reel\/\d+/.test(pu),key=S.pageKey(pu);if(kind==='post'&&isReel)asReel.add(key);if(kind==='reel'?!isReel:isReel)continue;
+   if(map.has(key)||others.has(key))continue;const card=rows.find(r=>r.box.contains(a))?.box;if(kind==='post'&&byOther(card)){others.add(key);continue;}
+   const art=a.closest('[role="article"]')||card||a.parentElement,img=a.querySelector('img')||art?.querySelector('img');
    if(/(^|\s)(unread|ready to view)/i.test(norm(a.innerText||'')))continue;
    if(kind==='reel'&&!img&&!a.querySelector('video'))continue;
-   let title=norm((String(art?.innerText||'').split('\n').find(l=>l.trim().length>3&&!/^(like|comment|share|\d)/i.test(l.trim()))||a.getAttribute('aria-label')||img?.alt||'')).slice(0,70);
+   const said=kind==='post'&&art?norm([...art.querySelectorAll('[data-ad-preview="message"],[data-ad-comet-preview="message"],div[dir="auto"]')].filter(e=>D.visible(e)&&!e.closest('h2,h3,h4,[role="button"],[aria-label*="Comment by" i]')).map(e=>e.innerText).find(t=>norm(t).length>3&&!/^facebook$/i.test(norm(t)))):'';
+   let title=(said||norm((String(art?.innerText||'').split('\n').find(l=>l.trim().length>3&&!/^(like|comment|share|facebook$|\d)/i.test(l.trim())&&!(kind==='post'&&[...(art?.querySelectorAll('h2,h3,h4')||[])].some(h=>norm(h.innerText)===norm(l))))||a.getAttribute('aria-label')||img?.alt||''))).slice(0,70);
    if(GENERIC_T.test(title)||/ready to view/i.test(title))title='';
    map.set(key,{url:pu,kind,title:title||(isReel?'Reel '+(map.size+1):'Post '+(map.size+1)),thumb:String(img?.src||'').slice(0,500)});}};
  // Facebook leaves the address out of a post's date link until the pointer or the keyboard reaches it. Point at those links (no click) so the address appears.
@@ -371,7 +385,7 @@ async function listItems(kind,onProgress){
  for(let i=0;i<30&&stale<4&&map.size<60;i++){const before=map.size;if(kind==='post')await wake();read();stale=map.size===before?stale+1:0;try{onProgress&&onProgress(map.size);}catch{}scroller().scrollBy(0,Math.max(700,innerHeight));window.scrollBy(0,Math.max(700,innerHeight));await sleep(900);}
  read();
  const links=[...document.querySelectorAll('a[href]')].filter(a=>S.postURL(a.href));
- return{items:[...map.values()].slice(0,60),diag:{postLinks:links.length,path:location.pathname,...(kind==='post'?{cards,woken,linkShapes:[...shapes].slice(0,12)}:{})}};
+ return{items:[...map.values()].slice(0,60),diag:{postLinks:links.length,path:location.pathname,...(kind==='post'?{cards,woken,byOthers:others.size,reels:asReel.size,linkShapes:[...shapes].slice(0,12)}:{})}};
 }
 chrome.runtime.onMessage.addListener((m,s,reply)=>{
  if(m.action!=='listItems'||s.id!==chrome.runtime.id||s.tab)return;

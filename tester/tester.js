@@ -74,7 +74,7 @@ $('items').onchange=e=>{const u=e.target.dataset.id;T.items=T.items.filter(x=>x!
 let drawn='';
 async function paint(){
  const x=await get(['job','history','gpLoad','gpItemsLoad','gpFlags']),job=x.job,st=job?.status,c=job?.config||{};
- $('status').textContent=(note?note+'\n':'')+(job?`STATUS: ${st.toUpperCase()}\nTASK: ${c.action} · ${c.mode} · preview\nDONE: ${job.done||0}/${c.limit}   SKIPPED: ${job.skipped||0}   LEFT: ${job.queue?.length||0}\nMESSAGE: ${job.message}`:'Ready. No task has run yet.');
+ $('status').textContent=(note?note+'\n':'')+(job?`STATUS: ${st.toUpperCase()}\nTASK: ${c.action} · ${c.mode} · preview\nDONE: ${job.done||0}/${c.limit}   SKIPPED: ${job.skipped||0}   LEFT: ${st==='completed'?0:job.queue?.length||0}\nMESSAGE: ${job.message}`:'Ready. No task has run yet.');
  $('pause').disabled=st!=='running';$('resume').disabled=$('skip').disabled=st!=='paused';$('stop').disabled=!['running','paused'].includes(st);
  const say=l=>!l?'':l.state==='running'?`Loading… ${l.n||0} found`:l.state==='done'?`Loaded ${l.n}`:'FAILED: '+l.error;
  $('gn').textContent=say(x.gpLoad);$('in').textContent=x.gpItemsLoad?(x.gpItemsLoad.kind==='reel'?'Reels: ':'Posts: ')+say(x.gpItemsLoad):'';

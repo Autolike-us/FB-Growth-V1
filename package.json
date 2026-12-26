@@ -1,11 +1,12 @@
 {
   "name": "aurora-facebook-studio",
-  "version": "1.4.6",
+  "version": "1.4.7",
   "private": true,
   "scripts": {
     "test": "node tests/planning.test.cjs && node tests/worker.test.cjs && node tests/groups.test.cjs && node tests/license.test.cjs && node tests/support_links.test.cjs",
     "test:browser": "node tests/browser.test.cjs",
     "test:popup": "node tests/popup.test.cjs",
+    "test:rules-es": "node tests/rules_es.test.cjs",
     "test:labels": "node tests/labels.test.cjs",
     "test:tester": "node tests/tester_build.test.cjs",
     "test:today": "node tests/today.test.cjs",

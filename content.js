@@ -95,14 +95,15 @@ async function likePost(root,key,s,c,id){
 async function commentPost(root0,key,c,id){
  const root=()=>D.viewerRoot()||root0()||null;
  let field=D.field(root());
+ const quote=async()=>{const t=c.commentMany?await AuroraComments.pick(c,key):c.comment;return '“'+String(t).slice(0,60)+(String(t).length>60?'…':'')+'”';};
  const opener=()=>D.ownControls(root()).filter(e=>/^(Comment|Comments|Comment on this post|Leave a comment|Write a comment)/i.test(D.text(e)))[0]||null;
  if(!field){
   const target=opener();
-  if(c.dry&&target)return{preview:true,message:'Preview: comment control available; editor not opened. Nothing typed or posted.'};
+  if(c.dry&&target)return{preview:true,message:'Preview: would comment '+await quote()+'. Comment control available; editor not opened. Nothing typed or posted.'};
   if(target){await active(id);D.reveal(target);await wait(400);target.click();field=await until(()=>D.field(root()),id,6000);}
  }
  if(!field){T('No comment editor. Opener:',opener()?D.text(opener()):'none','| dialogs',D.dialogs().length,'| editable boxes:',[...document.querySelectorAll('[contenteditable="true"],textarea')].filter(e=>D.visible(e)).map(e=>(e.getAttribute('aria-label')||e.getAttribute('placeholder')||e.tagName).slice(0,36)).join(' ; ')||'none');return{message:'Skipped: a unique comment editor is unavailable.'};}
- if(c.dry)return{preview:true,message:'Preview: comment on target post. Nothing typed or posted.'};
+ if(c.dry)return{preview:true,message:'Preview: would comment '+await quote()+' on target post. Nothing typed or posted.'};
  if(D.fieldText(field).trim())throw Error('Comment box already contains a draft. Clear it manually before resuming.');
  const {receipts={}}=await chrome.storage.local.get('receipts');if(receipts[key])return{message:'Skipped: comment previously attempted. No duplicate sent.'};
  const text=c.commentMany?await AuroraComments.pick(c,key):c.comment,want=text.replace(/\s*[\r\n]+\s*/g,' ').trim(),norm=t=>String(t||'').replace(/\s+/g,' ');

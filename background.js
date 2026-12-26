@@ -230,6 +230,7 @@ async function loadItems(kind,dash){
    if(r?.items?.length){found=r;break;}
   }
   await dlog('info','Loaded '+(found?.items.length||0)+' '+kind+'s',last?.diag);
+  if(!found&&kind==='post'&&last?.diag?.reels)throw Error('Your profile shows no posts of your own except reels ('+last.diag.reels+' seen). Choose them under “My reels”, or paste a link.');
   if(!found)throw Error('No '+(kind==='reel'?'reels':'posts')+' were found on your profile (the page showed '+(last?.diag?.postLinks||0)+' post links). Open your profile yourself to check, or paste the links instead.');
   await put({state:'done',n:found.items.length,items:found.items,time:Date.now()});
  }catch(e){await dlog('error','Loading '+kind+'s failed: '+e.message);await put({state:'error',error:e.message,time:Date.now()});}
