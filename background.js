@@ -34,7 +34,7 @@ async function notify(title,message,{resume=false}={}){
 }
 async function openStudio(){const url=chrome.runtime.getURL('dashboard.html');const [t]=await chrome.tabs.query({url});if(t){await chrome.tabs.update(t.id,{active:true});await chrome.windows.update(t.windowId,{focused:true});}else await chrome.tabs.create({url});}
 chrome.notifications.onClicked.addListener(async id=>{chrome.notifications.clear(id);await openStudio();});
-chrome.notifications.onButtonClicked.addListener(async(id,index)=>{chrome.notifications.clear(id);if(index===0){try{await resumeTask();}catch{await openStudio();}}else await openStudio();});
+chrome.notifications.onButtonClicked.addListener(async(id,index)=>{chrome.notifications.clear(id);if(index===0){try{await dlog('info','Resume pressed on the Chrome notification');await resumeTask();}catch{await openStudio();}}else await openStudio();});
 
 async function log(message,url){const {history=[]}=await chrome.storage.local.get('history');history.push({time:Date.now(),message,url});await chrome.storage.local.set({history:history.slice(-HISTORY_MAX)});}
 let wakeTimer=null;
@@ -97,8 +97,10 @@ async function tick(){
   if(action){job.inFlight=true;await save(job);}
   await dlog('info',`Step ${step.kind} ${short(step.url)}${job.config.dry?' [preview]':''}`);
   const r=await sendStep(job,step);
-  const latest=(await chrome.storage.local.get('job')).job;if(latest?.id!==job.id)return;const interrupted=latest.status!=='running';if(interrupted)job.status=latest.status;
+  const latest=(await chrome.storage.local.get('job')).job;if(latest?.id!==job.id)return;const interrupted=latest.status!=='running';if(interrupted){job.status=latest.status;job.message=latest.message;}
   job.inFlight=false;await save(job);
+  // Paused or stopped while this step was finishing: keep that state and its message; never schedule a retry.
+  if(interrupted&&(!r||r.error||r.wait)){if(r?.error){await dlog('info','The step ended after you paused or stopped: '+r.error);if(!/^Task stopped or paused/.test(r.error)){job.message+=' '+r.error;await save(job);}}return;}
   if(r?.error&&RETRYABLE.test(r.error)&&(job.retries||0)<3){job.retries=(job.retries||0)+1;job.message=`Facebook was still loading (${r.error}) Retrying ${job.retries}/3…`;job.nextAt=Date.now()+8000;await save(job);await dlog('warn',`Retry ${job.retries}/3 after: ${r.error}`,ctx(r));await schedule(job);return;}
   if(r?.error){await dlog('error','Step failed: '+r.error,ctx(r));throw Error(r.error);}if(!r)throw Error('Facebook returned no result.');
   job.retries=0;
@@ -269,7 +271,7 @@ chrome.runtime.onMessage.addListener((m,s,respond)=>{
 
   if(panel&&['pause','resume','stop','skipTarget'].includes(m.action)){const {job}=await chrome.storage.local.get('job');if(job?.tabId!==s.tab.id)throw Error('Open the task tab to control this session.');}
   if(m.action==='skipTarget')return skipTarget();
-  if(m.action==='resume')return resumeTask();
+  if(m.action==='resume'){await dlog('info','Resume pressed '+(s.tab&&s.url?.startsWith(base)?'on the Facebook page':'in the studio'));return resumeTask();}
   const {job}=await chrome.storage.local.get('job');if(!job)throw Error('Create a task first.');
   if(m.action!=='pause'&&m.action!=='stop')throw Error('Unknown action.');
   job.status=m.action==='pause'?'paused':'stopped';if(m.action==='stop'&&!job.config.dry)await draftToPreview();job.message=job.status+'. A click already sent may finish.';await chrome.alarms.clear('step');

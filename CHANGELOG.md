@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.4.6 — Facebook's new button names
+- Fixed: reacting, commenting and sharing from pages, hashtags and the home feed stopped with “No posts appeared”. Facebook now puts the owner's name in its button labels (“React with Like to NASA…”), which Aurora did not recognise. Buttons under comments are still left alone.
+- Several groups in one post now reads each group's rules first and leaves out the groups that ban promotion, like the one-by-one mode.
+- “Load my groups” no longer lists groups you only asked to join.
+- “Load my posts” points at a post's date link so Facebook fills in its address (Facebook leaves it empty until then).
+- Stop and Pause keep their message when a step was still finishing. The debug report now says where Resume was pressed.
+- A group without rules now says “No rules found”, and a skipped group quotes the promotion rule when there is one.
+
 ## 1.4.5 — Same calm pace for Automatic
 - Automatic group posting and sharing now use the same 1–2 minute wait as Assisted (default 2 minutes; minimum 1 minute).
 - Automatic mode no longer forces a daily limit. The limit defaults to 0 = no limit; set one only if you want it.

@@ -2,13 +2,16 @@
 const {chromium}=require('playwright'),{execFileSync}=require('node:child_process'),fs=require('node:fs'),os=require('node:os'),path=require('node:path'),assert=require('node:assert/strict');
 const ROOT=path.join(__dirname,'..'),v=require('../manifest.json').version;let passed=0;const check=(n,x)=>{assert(x,n);passed++;console.log('PASS '+n);};
 const page=(b)=>`<!doctype html><html lang="en"><body><div role="main" style="min-height:900px">${b}</div></body></html>`;
+// Facebook's current labels carry the owner's name; a post's date link has no address until the pointer reaches it.
+const newPost=n=>`<div style="height:300px"><h3>Me</h3><a href="#" role="link" onmouseover="this.href='https://www.facebook.com/me.test/posts/${2000+n}'">2h</a><p>My own post number ${n} about the garden</p><div><div role="button" aria-label="React with Like to Jo Doe's post" tabindex="0">Like</div><div role="button" aria-label="React to Jo Doe's post" tabindex="0">v</div><div role="button" aria-label="Comment on Jo Doe's post, 10 comments" tabindex="0">10</div><div role="button" aria-label="Send Jo Doe's post" tabindex="0">Send</div></div></div>`;
 const post=n=>`<div role="article" aria-posinset="${n}" style="height:200px"><h3>Page</h3><a href="https://www.facebook.com/testpage/posts/${1000+n}">1h</a><p>Text ${n}</p><div role="button" aria-label="Like" tabindex="0">Like</div><div role="button" aria-label="Leave a comment" tabindex="0">Comment</div><div role="button" aria-label="Send this to friends or post it on your profile." tabindex="0">Share</div></div>`;
 const site=u=>{const p=new URL(u).pathname;
- if(p.startsWith('/groups/joins'))return page('<a href="/groups/111/">Garden Club</a><br><a href="/groups/222/">No Promo Zone</a>');
+ if(p.startsWith('/groups/joins'))return page('<a href="/groups/111/">Garden Club</a><br><a href="/groups/222/">No Promo Zone</a><h2>Pending group requests</h2><a href="/groups/333/">Not My Group</a>').replace('<a href','<h2>All groups you\'ve joined (2)</h2><a href');
  if(p.includes('/about'))return page('<h1>Group</h1><p>Group rules from the admins</p><p>'+(p.includes('222')?'No self-promotion or spam allowed.':'Be kind.')+'</p>');
  if(/^\/groups\/\d+/.test(p))return page('<h1>Group</h1><div role="button" tabindex="0">Write something...</div>');
  if(p.startsWith('/reel/'))return page('<div role="button" aria-label="Share" tabindex="0">Share</div>');
  if(p.startsWith('/testpage/posts'))return page(post(1));
+ if(p.startsWith('/me')||p==='/')return page([1,2,3].map(newPost).join(''));
  return page('<h1>Test Page</h1><div role="button" aria-label="Follow" tabindex="0">Follow</div>'+[1,2,3].map(post).join(''));};
 (async()=>{
  const tmp=fs.mkdtempSync(path.join(os.tmpdir(),'aurora-'));execFileSync('node',[path.join(ROOT,'scripts/package.cjs'),'--tester']);
@@ -24,13 +27,17 @@ const site=u=>{const p=new URL(u).pathname;
   await el('action').selectOption('follow');await el('target').fill('testpage');await el('startTask').click();
   let t=await until(/STATUS: COMPLETED/);check('follow preview completes: '+t.split('\n').pop(),/1 previewed/.test(t));
   check('the form is remembered after the page changed',(await el('target').inputValue())==='testpage');
-  await el('loadGroups').click();await pg.waitForFunction(()=>/Loaded 2/.test(document.getElementById('aurora-tester')?.shadowRoot.getElementById('gn')?.textContent||''),null,{timeout:60000});check('groups are listed in the panel',(await el('groups').innerText()).includes('Garden Club'));
+  await el('action').selectOption('like');await el('mode').selectOption('home');await el('startTask').click();t=await until(/STATUS: COMPLETED/);check('home feed preview works with the labels that carry a name',/3 previewed/.test(t));
+  await el('loadPosts').click();await pg.waitForFunction(()=>/Posts: (Loaded|FAILED)/.test(document.getElementById('aurora-tester')?.shadowRoot.getElementById('in')?.textContent||''),null,{timeout:60000});check('my posts are found although their links are filled in late: '+await el('in').innerText(),/Loaded 3/.test(await el('in').innerText()));
+  await el('loadGroups').click();await pg.waitForFunction(()=>/Loaded 2/.test(document.getElementById('aurora-tester')?.shadowRoot.getElementById('gn')?.textContent||''),null,{timeout:60000});check('groups are listed, without the one I only asked to join',(await el('groups').innerText()).includes('Garden Club')&&!(await el('groups').innerText()).includes('Not My Group'));
   for(const c of await pg.locator('#aurora-tester #groups input').all())await c.check();
   await el('text').fill('Hello neighbours');await el('post').click();t=await until(/STATUS: COMPLETED/,90000);const res=await el('results').innerText();
   check('post preview checks one group and skips the one that bans promotion',/1 previewed/.test(t)&&/Garden Club/.test(res)&&!/post box in No Promo/.test(res));
   check('the panel shows what was learned about the groups',/No Promo Zone.*bans promotion/.test(await el('groups').innerText()));
   await pg.locator('#aurora-tester #groups input').nth(1).uncheck();await el('links').fill('https://www.facebook.com/reel/12345');await el('share').click();t=await until(/STATUS: COMPLETED/);
   check('share preview completes',/1 previewed/.test(t)&&/would share this to Garden Club/.test(await el('results').innerText()));
+  for(const c of await pg.locator('#aurora-tester #groups input').all())await c.check();
+  await el('multi').click();t=await until(/STATUS: COMPLETED/,90000);check('several groups in one post also leaves out the group that bans promotion',/1 previewed, 1 skipped/.test(t));
   await pg.waitForTimeout(500);check('the debug report is filled',/Aurora debug report/.test(await el('report').inputValue()));
   // Live must be impossible in this build, from the dashboard too.
   const sw=ctx.serviceWorkers()[0],id=sw.url().split('/')[2],d=await ctx.newPage();await d.goto(`chrome-extension://${id}/dashboard.html`);

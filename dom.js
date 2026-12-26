@@ -22,7 +22,17 @@ const D=globalThis.AuroraDOM={
   for(let p=anchor;p;p=p.parentElement){if(/auto|scroll/.test(getComputedStyle(p).overflowY)&&p.scrollHeight>p.clientHeight+1){p.scrollBy({top:Math.max(300,p.clientHeight*.8),behavior:'instant'});return;}}
   window.scrollBy({top:Math.max(500,innerHeight*.8),behavior:'instant'});
  },
- text(e){return String(e?.getAttribute('aria-label')||e?.innerText||e?.textContent||'').trim().replace(/\s+/g,' ');},
+ text(e){const label=e?.getAttribute('aria-label');return label?this.canonical(label):String(e?.innerText||e?.textContent||'').trim().replace(/\s+/g,' ');},
+ // Facebook now puts the post owner's name in the labels of the post's own buttons ("React with Like to NASA's post", "Comment on NASA's post, 10 comments",
+ // "Share NASA's post", "Send Ana's post"). Turn those back into the plain names used everywhere else. The same buttons under a comment or reply keep their full label.
+ canonical(value){
+  const t=String(value||'').trim().replace(/\s+/g,' '),R='(Like|Love|Care|Haha|Wow|Sad|Angry)';let m;
+  if((m=t.match(new RegExp('^(React with|Remove|Change|You reacted with) '+R+'(?: reaction)? (?:to|from|on|for) (.+)$')))){if(/['’]s? (?:comment|reply)\b/i.test(m[3]))return t;return m[1]==='React with'?m[2]:m[1]+' '+m[2];}
+  if(/^Comment on (?!this (?:post|reel)$)./.test(t)&&!/['’]s? (?:comment|reply)$/i.test(t))return 'Leave a comment';
+  if(/^Share .+/.test(t)&&!/^Share (?:now|to|this|reel|with|in|on|via|your|a|an|as|link|something)\b/i.test(t))return 'Share';
+  if(/^Send .+['’]s? (?:post|reel|video|photo|album|link)\b/i.test(t))return 'Send this to friends';
+  return t;
+ },
  controls(root){return [...(root?.querySelectorAll('button,[role="button"]')||[])].filter(e=>this.visible(e)&&!e.disabled&&e.getAttribute('aria-disabled')!=='true');},
  button(root,...labels){const matches=this.controls(root).filter(e=>labels.includes(this.text(e)));return matches.length===1?matches[0]:null;},
  scope(){const mains=[...document.querySelectorAll('[role="main"],main')].filter(e=>this.visible(e));const score=e=>e.querySelectorAll('[role="article"],[role="feed"],[data-pagelet*="FeedUnit"],h1').length;return mains.sort((a,b)=>score(b)-score(a))[0]||null;},
@@ -39,7 +49,7 @@ const D=globalThis.AuroraDOM={
     const controls=this.ownControls(node),labels=controls.map(e=>this.text(e));
     if(controls.filter(e=>this.reactionControl(e)).length!==1)break;
     const comment=labels.some(t=>/^(Comment|Comments|Comment on this post|Leave a comment|Comment on this reel)$/.test(t))||this.field(node);
-    if(comment&&labels.some(t=>/^(Share|Share this post|Share reel)$/.test(t))){rows.push(node);break;}
+    if(comment&&labels.some(t=>/^(Share|Share this post|Share reel)$|^Send this to friends/.test(t))){rows.push(node);break;}
     if(node===root)break;
    }
   }
@@ -57,7 +67,7 @@ const D=globalThis.AuroraDOM={
   if(foreground.length>1)return null;
   const main=foreground[0]||((photo||media)&&current?document.body:this.scope());if(!main)return null;
   const all=[...main.querySelectorAll('[role="article"]')].filter(e=>this.visible(e)&&!e.matches('[aria-label*="Comment by" i],[data-testid*="comment" i]'));
-  const hasActions=a=>this.reactionButton(a)&&this.ownControls(a).some(e=>/^(Share|Share this post|Share reel)$/.test(this.text(e)))&&(this.field(a)||this.ownControls(a).some(e=>/^(Comment|Comments|Comment on this post|Leave a comment|Comment on this reel)$/.test(this.text(e))));
+  const hasActions=a=>this.reactionButton(a)&&this.ownControls(a).some(e=>/^(Share|Share this post|Share reel)$|^Send this to friends/.test(this.text(e)))&&(this.field(a)||this.ownControls(a).some(e=>/^(Comment|Comments|Comment on this post|Leave a comment|Comment on this reel)$/.test(this.text(e))));
   const matched=all.filter(a=>linksMatch(a)&&hasActions(a));if(matched.length===1)return matched[0];if(matched.length>1)return null;
   if(!current)return null;
   const rows=this.actionRows(main,media);
@@ -151,7 +161,7 @@ const D=globalThis.AuroraDOM={
  reactionName(e){
   const names=['Like','Love','Care','Haha','Wow','Sad','Angry'];
   const values=[e.getAttribute('alt'),e.getAttribute('aria-label'),e.getAttribute('title'),e.getAttribute('data-reaction'),e.getAttribute('data-reaction-type'),e.textContent,...[...e.querySelectorAll('[aria-label],[title],img[alt]')].flatMap(n=>[n.getAttribute('aria-label'),n.getAttribute('title'),n.getAttribute('alt')])];
-  for(const value of values){const text=String(value||'').trim();const name=names.find(n=>new RegExp('^(?:React with |Remove )?'+n+'(?: reaction)?$','i').test(text));if(name)return name;}
+  for(const value of values){const text=this.canonical(value);const name=names.find(n=>new RegExp('^(?:React with |Remove )?'+n+'(?: reaction)?$','i').test(text));if(name)return name;}
   return null;
  },
  hover(element){

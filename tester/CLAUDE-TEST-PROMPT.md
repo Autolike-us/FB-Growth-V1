@@ -1,4 +1,4 @@
-You are testing my Chrome extension, Aurora Facebook Studio 1.4.5 TEST, on my real Facebook account. This build is preview only.
+You are testing my Chrome extension, Aurora Facebook Studio 1.4.6 TEST, on my real Facebook account. This build is preview only.
 
 RULES
 - Never post, comment, react, follow, add a friend, join, share or message, and never press Facebook's own buttons for these.
