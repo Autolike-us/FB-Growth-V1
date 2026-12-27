@@ -1,5 +1,8 @@
 # Changelog
 
+## 1.6.4 — Waits longer for the Like button
+- Home feed: Aurora waits up to 6 seconds for a post's buttons before it leaves the post out.
+
 ## 1.6.3 — Post by post
 - A post that Facebook redraws while Aurora scrolls to it is looked up again. Before, it was crossed off without a word.
 - The home feed is worked through in the order of the page, one screen at a time.

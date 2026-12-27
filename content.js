@@ -189,7 +189,7 @@ async function feedRun(s,c,id,seen){
    const u=D.items(rows).find(u=>!unitDone.has(u)&&!(o&&u.contains(o.row))&&(!o||u.compareDocumentPosition(o.row)&Node.DOCUMENT_POSITION_FOLLOWING));
    if(u){
     const mine=rows.filter(r=>u.contains(r.row)).map(r=>D.rowKey(r));if(mine.some(k=>seen.has(k)||told.has(k))){unitDone.add(u);continue;}
-    if(!unitTried.has(u)){unitTried.add(u);u.scrollIntoView({block:'center',behavior:'instant'});await wait(1500);continue;}
+    if(!unitTried.has(u)){unitTried.add(u);u.scrollIntoView({block:'center',behavior:'instant'});for(let n=0;n<(D.isPost(u)?12:3);n++){await wait(500);await active(id);if(D.feedRows().some(r=>u.contains(r.row)))break;}continue;}
     unitDone.add(u);if(!D.isPost(u)){T('Not a post, left out:',D.describeControls(u)||'no controls');continue;}
     await D.unveil(u);const what=D.unitName(u),k='over:'+what;if(!u.isConnected||seen.has(k)||seen.has('ad:'+what)||told.has(k)){T('Post left out again',what);continue;}
     told.add(k);T('Post without a usable Like button',what,'| header:',D.headerShape(u),'| controls:',D.describeControls(u));
