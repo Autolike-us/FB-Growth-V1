@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.6.3 — Post by post
+- A post that Facebook redraws while Aurora scrolls to it is looked up again. Before, it was crossed off without a word.
+- The home feed is worked through in the order of the page, one screen at a time.
+- Pages and profiles are read to their end. Before, posts without a direct link could be taken for the same post, and scrolling could get stuck.
+- Direct links are also looked up on pages, profiles and groups.
+- Spanish: Facebook's second name for the Share button is known. Previews no longer include “See more” or “Ver original”.
+
 ## 1.6.2 — No post is left out silently
 - Home feed: when Facebook has not drawn a post's buttons yet, Aurora goes back to it and waits, instead of moving on.
 - A post that is left out always gets a line with the reason: it is an ad, it has no direct link, or its Like button was not found.

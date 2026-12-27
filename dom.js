@@ -155,19 +155,29 @@ const D=globalThis.AuroraDOM={
   let key=link?S.pageKey(link):null;
   if(!key){
    // No permalink rendered yet: identify by the post's own text (author + caption), never just the shared button labels.
-   const rowText=String(o.row.innerText||'').replace(/\s+/g,' ').trim(),t=String(o.box.innerText||'').replace(/\s+/g,' ').trim().replace(rowText,'').trim().slice(0,200);
+   const rowText=String(o.row.innerText||'').replace(/\s+/g,' ').trim(),t=String(o.box.innerText||'').replace(/\bFacebook\b/g,' ').replace(/\s+/g,' ').trim().replace(rowText,'').trim().slice(0,600);
    if(t.length>=25){let h=0;for(const ch of t)h=(h*31+ch.codePointAt(0))|0;key='txt:'+h;}else key='pos:'+Math.round((scrollY+o.row.getBoundingClientRect().top)/40);
+   // Two different posts on the page never share a name, even when their words are the same.
+   const plain=key;for(let n=2,h;(h=(this.held??=new Map).get(key))&&h!==o.row&&h.isConnected;n++)key=plain+'#'+n;this.held.set(key,o.row);
   }
   (this.keys??=new WeakMap).set(o.row,key);return key;
  },
  // Bring more of the feed into view: scrollIntoView moves whichever container actually scrolls, then nudge a little past the last post.
  advance(rows){
-  const last=rows[rows.length-1];
-  if(!last){window.scrollBy({top:Math.max(500,innerHeight*.8),behavior:'instant'});return;}
-  last.box.scrollIntoView({block:'end',behavior:'instant'});
-  for(let p=last.box.parentElement;p;p=p.parentElement){if(/auto|scroll/.test(getComputedStyle(p).overflowY)&&p.scrollHeight>p.clientHeight+1){p.scrollBy({top:Math.max(300,p.clientHeight*.6),behavior:'instant'});return;}}
-  window.scrollBy({top:Math.max(300,innerHeight*.6),behavior:'instant'});
+  // One step down from here. Facebook nests several scrolling boxes, and some of them only look as if they scroll: take the first that really moves. False means this is the end.
+  const views=[];for(let p=rows[rows.length-1]?.box.parentElement;p;p=p.parentElement)if(/auto|scroll/.test(getComputedStyle(p).overflowY)&&p.scrollHeight>p.clientHeight+1)views.push(p);
+  for(const v of [...views,document.scrollingElement||document.documentElement]){const at=v.scrollTop;v.scrollBy({top:Math.max(300,Math.min(v.clientHeight,innerHeight)*.7),behavior:'instant'});if(v.scrollTop>at+1)return true;}
+  return false;
  },
+ // The home feed's posts in their order on the page, found from the list that holds the known posts, so one that is not drawn yet is in it too.
+ items(rows){
+  if(rows.length>1){let p=rows[0].box;const all=rows.filter(r=>!r.box.contains(rows[0].box)||r===rows[0]);while(p&&!all.every(r=>p.contains(r.box)))p=p.parentElement;if(p&&p!==document.body&&all.length>1)this.list=p;}
+  if(!this.list?.isConnected)return this.units(rows);
+  const out=[],walk=n=>{for(const e of n.children){if(!this.visible(e)||e.getBoundingClientRect().height<80)continue;if(rows.filter(r=>e.contains(r.row)).length>1)walk(e);else out.push(e);}};walk(this.list);return out;
+ },
+ // Is this box a post at all? The box for writing a post, the stories and the suggestions are not.
+ isPost(u){return !!u.querySelector('[aria-label^="Hide post" i],[aria-label^="Hide ad" i],[aria-label^="Ocultar publicación" i],[aria-label^="Ocultar anuncio" i]')||/’s (?:post|reel|video|photo)/.test(this.postInfo(u));},
+
  probe(){const seen=new Set(),out=[];for(const e of document.querySelectorAll('[aria-label],button,[role="button"]')){if(!this.visible(e))continue;const t=this.text(e).slice(0,40);if(/like|comment|share|react|send/i.test(t)&&!seen.has(t)){seen.add(t);out.push(t);}}return 'articles='+document.querySelectorAll('[role="article"]').length+'; controls: '+(out.slice(0,16).join(' | ')||'none');},
  feedArticles(){return [...document.querySelectorAll('[role="article"]')].filter(e=>this.visible(e)&&!e.parentElement?.closest('[role="article"]')&&!e.closest('[role="dialog"],[role="alertdialog"],[data-pagelet*="Cover" i],[data-pagelet*="ProfileHeader" i]')&&!e.matches('[aria-label*="Comment by" i],[aria-label^="Comentario de" i],[aria-label^="Respuesta de" i],[aria-label*="Reply by" i]')).sort((a,b)=>a.getBoundingClientRect().top-b.getBoundingClientRect().top);},
  articleKey(a){
@@ -211,9 +221,9 @@ const D=globalThis.AuroraDOM={
   let who='',what='post';
   for(const e of box.querySelectorAll('[role="button"][aria-label],button[aria-label]')){if(!own(e))continue;const m=tidy(e.getAttribute('aria-label')).match(/^(?:React with \w+ to|Remove \w+(?: reaction)? from|Change \w+ reaction on|Comment on) (.+?)['’]s? (post|reel|video|photo)\b/i);if(m){who=m[1];what=m[2].toLowerCase();break;}const es=globalThis.AuroraWords?.on()&&AuroraWords.owner(e.getAttribute('aria-label'));if(es){who=es.who;what=es.what;break;}}
   if(!who){const a=[...box.querySelectorAll('h2 a[href],h3 a[href],h4 a[href],strong a[href],a[data-profile-link]')].find(e=>own(e)&&S.profileURL(e.href)&&tidy(e.innerText));who=tidy(a?.innerText);}
-  const said=[...box.querySelectorAll('[data-ad-preview="message"],[data-ad-comet-preview="message"],div[dir="auto"]')].filter(e=>own(e)&&!e.closest('h2,h3,h4,[role="button"],a')).map(e=>tidy(e.innerText)).find(t=>t.length>3&&t!==who&&!/^facebook$/i.test(t))||'';
+  const said=[...box.querySelectorAll('[data-ad-preview="message"],[data-ad-comet-preview="message"],div[dir="auto"]')].filter(e=>own(e)&&!e.closest('h2,h3,h4,[role="button"],a')).map(e=>tidy(e.innerText).replace(/\s*…?\s*(?:See more|Ver más|See original|Ver original)(?:\s*·.*)?$/,'…').replace(/\s*·\s*(?:See original|Ver original|Rate this|Calificar).*$/,'')).find(t=>t.length>3&&t!==who&&!/^facebook$/i.test(t))||'';
   if(!who&&!said)return'';
-  return(who?who.slice(0,60)+'’s '+what:'a '+what)+(said?' “'+said.slice(0,70)+(said.length>70?'…':'')+'”':' (no text)');
+  return(who?who.slice(0,60)+'’s '+what:'a '+what)+(said?' “'+said.slice(0,70).replace(/…$/,'')+(said.length>70||said.endsWith('…')?'…':'')+'”':' (no text)');
  },
  describeControls(a){return [...a.querySelectorAll('[role="button"],button,[aria-label]')].filter(e=>this.visible(e)).map(e=>this.text(e).slice(0,24)).filter(Boolean).slice(0,14).join(' | ');},
 

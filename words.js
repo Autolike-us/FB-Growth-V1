@@ -20,8 +20,8 @@ globalThis.AuroraWords={
   if((m=t.match(new RegExp('^(?:Eliminar|Quitar)(?: la)?(?: reacción)?(?: de)? «?“?"?('+this.any+')\\b','i'))))return'Remove '+react(m[1]);
   if((m=t.match(new RegExp('^Cambiar(?: la)?(?: reacción)?(?: de)? «?“?"?('+this.any+')\\b','i'))))return'Change '+react(m[1])+' reaction';
   if(/^(?:Comentar (?:en )?(?:la|el|una?) |Comentar en )/i.test(t))return'Leave a comment';
-  if(/^Compartir (?:la publicación|el reel|el v[ií]deo|la foto|una publicación) de /i.test(t))return'Share';
-  if(/^(?:Env[ií]a(?:r)? (?:la|el) (?:publicación|reel|v[ií]deo|foto) de |Env[ií]a esto a )/i.test(t))return'Send this to friends';
+  if(/^Compartir (?:(?:la|el|una?) )?(?:publicación|reel|v[ií]deo|foto|álbum|enlace) de /i.test(t))return'Share';
+  if(/^(?:Env[ií]a(?:r)? (?:(?:la|el) )?(?:publicación|reel|v[ií]deo|foto) de |Env[ií]a esto a )/i.test(t))return'Send this to friends';
   if(/^(?:Agregar|Añadir) a .+ (?:a (?:tus )?amigos|como amig[oa])$/i.test(t))return'Add friend';
   return t;
  },

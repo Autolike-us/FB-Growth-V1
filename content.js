@@ -169,7 +169,7 @@ if(c.action==='like')return listed(named(await likePost(root,key,s,c,id),info),c
 if(c.action==='comment')return listed(named(await commentPost(root,key,c,id),info),c.action,s.url,info);
 if(c.action==='share')return listed(named(await sharePost(root,key,c,id),info),c.action,s.url,info);throw Error('Unsupported post action.');}
 // Feed mode: work down the page the way a person does. Take the first post not handled yet, react/comment in place, then scroll on.
-const feedIgnored=new Set(),told=new Set(),unitDone=new WeakSet(),unitTried=new WeakSet();
+const feedIgnored=new Set(),told=new Set(),unitDone=new WeakSet(),unitTried=new WeakSet(),lost=new Map();
 async function closeDialogs(id,s){
  for(let n=0;n<3;n++){const d=D.dialogs().find(x=>D.button(x,'Close'));const v=d?null:D.closeViewer();if(!d&&!v)break;await active(id);(d?D.button(d,'Close'):v).click();await wait(600);}
  // A post dialog can change the address bar; step back so the feed (and its scroll position) is still there for the next post.
@@ -180,24 +180,25 @@ async function feedRun(s,c,id,seen){
  await closeDialogs(id);
  if(!await until(()=>D.feedRows().length,id,12000))throw Error('No posts appeared (no Like/Comment/Share bars found). '+D.probe());
  let idle=0,sawRows=false;
- for(let i=0;i<80;i++){
+ for(let i=0;i<120;i++){
   await active(id);
   const rows=D.feedRows();if(rows.length)sawRows=true;
   const o=rows.find(r=>{const k=D.rowKey(r);return !seen.has(k)&&!feedIgnored.has(k);});
   // Home feed: is there a post before this one that was not mentioned yet? Go to it first and give Facebook time to draw its buttons. If they never come, say so.
   if(c.mode==='home'){
-   const u=D.units(rows).find(u=>!unitDone.has(u)&&!(o&&u.contains(o.row))&&(!o||u.compareDocumentPosition(o.row)&Node.DOCUMENT_POSITION_FOLLOWING));
+   const u=D.items(rows).find(u=>!unitDone.has(u)&&!(o&&u.contains(o.row))&&(!o||u.compareDocumentPosition(o.row)&Node.DOCUMENT_POSITION_FOLLOWING));
    if(u){
     const mine=rows.filter(r=>u.contains(r.row)).map(r=>D.rowKey(r));if(mine.some(k=>seen.has(k)||told.has(k))){unitDone.add(u);continue;}
     if(!unitTried.has(u)){unitTried.add(u);u.scrollIntoView({block:'center',behavior:'instant'});await wait(1500);continue;}
-    unitDone.add(u);await D.unveil(u);const what=D.unitName(u),k='over:'+what;if(!u.isConnected||seen.has(k)||seen.has('ad:'+what)||told.has(k)){T('Post left out again',what);continue;}
+    unitDone.add(u);if(!D.isPost(u)){T('Not a post, left out:',D.describeControls(u)||'no controls');continue;}
+    await D.unveil(u);const what=D.unitName(u),k='over:'+what;if(!u.isConnected||seen.has(k)||seen.has('ad:'+what)||told.has(k)){T('Post left out again',what);continue;}
     told.add(k);T('Post without a usable Like button',what,'| header:',D.headerShape(u),'| controls:',D.describeControls(u));
     return{key:k,url:s.url,message:'Skipped: '+what+(D.isAd(u)?' is an ad.':': its Like button was not found.')};
    }
   }
   if(!o){
-   D.advance(rows);await wait(2200);
-   idle=D.feedRows().some(r=>{const k=D.rowKey(r);return !seen.has(k)&&!feedIgnored.has(k);})?0:idle+1;
+   const moved=D.advance(rows);await wait(moved?1300:2200);
+   idle=moved||D.feedRows().some(r=>{const k=D.rowKey(r);return !seen.has(k)&&!feedIgnored.has(k);})?0:idle+1;
    if(idle>=5){if(!sawRows)throw Error('No posts appeared. '+D.probe());return{end:true,message:'End of feed: no more new posts here.'};}
    continue;
   }
@@ -207,9 +208,14 @@ async function feedRun(s,c,id,seen){
   const ad=box=>{if(c.mode!=='home'||!D.isAd(box))return null;const what=D.postInfo(box)||'this post',k='ad:'+what;feedIgnored.add(key);told.add(key);return seen.has(k)||feedIgnored.has(k)?{again:true}:(feedIgnored.add(k),{key:k,url:s.url,message:'Skipped: '+what+' is an ad.'});};
   const before=ad(o.box);if(before){if(before.again)continue;return before;}
   o.row.scrollIntoView({block:'center',behavior:'instant'});await wait(600);
-  if(c.mode==='home'){const now=find();if(now)await D.unveil(now.box);}
-  const cur=find();if(!cur){feedIgnored.add(key);T('A post was redrawn while scrolling; looking again',key);continue;}
-  const url=[...cur.box.querySelectorAll('a[href]')].map(a=>S.postURL(a.href)).find(Boolean)||s.url;
+  const named0=D.postInfo(o.box)||'a post';for(let n=0;n<8&&!find();n++)await wait(300);
+  {const now=find();if(now)await D.unveil(now.box);}
+  const cur=find();
+  // Redrawn while scrolling: look again, never cross it off in silence.
+  if(!cur){const n=(lost.get(key)||0)+1;lost.set(key,n);T('A post was redrawn while scrolling; looking again',key);if(n<3)continue;feedIgnored.add(key);told.add(key);return{key,url:s.url,message:'Skipped: '+named0+': Facebook kept redrawing it.'};}
+  const url=[...cur.box.querySelectorAll('a[href]')].map(a=>S.postURL(a.href)).find(Boolean)||s.url,alias=S.pageKey(url)===S.pageKey(s.url)?null:S.pageKey(url);
+  // The same post drawn again under another name.
+  if(alias&&alias!==key&&seen.has(alias)){feedIgnored.add(key);told.add(key);continue;}
   const author=D.author(cur.box);
   if(author&&AuroraEngine.excluded(author,'',c))return{key,url,message:'Skipped: excluded post author.'};
   const after=ad(cur.box);if(after){if(after.again)continue;return after;}
@@ -232,9 +238,9 @@ async function feedRun(s,c,id,seen){
     const b=D.reactionButton(find()?.row);if(b&&D.reacted(b)===true)return{key,url,performed:true,message:'Reacted to post (could not confirm it is '+c.reaction+'; check Facebook).'};return{key,url,message:'Skipped: reaction click was sent but could not be confirmed. Check this post on Facebook.'};}
    throw e;
   }finally{if(c.action!=='like')await closeDialogs(id,s);}
-  const out=listed(named(r,info),c.action,S.pageKey(url)===S.pageKey(s.url)?'':url,info);if(out.preview&&!out.items?.[0]?.url)out.message+=' (no direct link)';if(c.mode==='home')out.shape=D.headerShape(find()?.box||cur.box);return{...out,key,url};
+  const out=listed(named(r,info),c.action,S.pageKey(url)===S.pageKey(s.url)?'':url,info);if(out.preview&&!out.items?.[0]?.url)out.message+=' (no direct link)';if(c.mode==='home')out.shape=D.headerShape(find()?.box||cur.box);return{...out,key,alias,url};
  }
- return{end:true,message:'Stopped after scrolling 80 times without finishing this feed.'};
+ return{end:true,message:'Stopped after scrolling 120 times without finishing this feed.'};
 }
 // Sharing and posting to groups go through several windows whose Spanish names are not known for sure, so those still need Facebook in English.
 async function step(s,c,id,seen=[]){englishOnly=c.action==='share'||['gpost','mpost','sharepair'].includes(s.kind);await active(id);if(S.pageKey(location.href)!==S.pageKey(s.url))throw Error('Facebook changed targets. Nothing submitted.');T('Step',s.kind,c.action);if(s.kind==='feed')return feed(s,c,id,new Set(seen));if(s.kind==='posts')return collectPosts(s,c,id);if(s.kind==='account')return account(s,c,id);if(s.kind==='engage')return engage(s,c,id);if(['gpost','mpost','grules','sharepair'].includes(s.kind)&&globalThis.AuroraGroupPost)return globalThis.AuroraGroupPost.run(s,c,{id,T,active,until});throw Error('Unknown task step.');}
@@ -247,7 +253,7 @@ async function health(page){
   const es=/^es/i.test(document.documentElement.lang);add('Language',true,es?'Spanish (new: preview first and read the results; sharing and group posts need English)':'');
   await look(()=>D.feedRows().length,15000);const r=D.feedRows(),any=re=>r.some(o=>D.ownControls(o.row).some(e=>re.test(D.text(e))));
   add('Find posts',r.length>0,r.length?r.length+' found':D.probe());if(!r.length)return rows;
-  add('Like button',r.some(o=>D.reacted(o.like)!==null));add('Comment button',r.some(o=>D.field(o.row))||any(/^(Comment|Leave a comment|Write a comment)/i));add('Share button',any(/^(Share|Send this to friends)/i));
+  add('Like button',r.some(o=>D.reacted(o.like)!==null));add('Comment button',r.some(o=>D.field(o.row))||any(/^(Comment|Leave a comment|Write a comment)/i));{const re=/^(Share|Send this to friends)/i,ok=await look(()=>D.feedRows().some(o=>D.ownControls(o.row).some(e=>re.test(D.text(e)))),6000);add('Share button',!!ok,ok?'':'Buttons seen: '+[...new Set(D.feedRows().flatMap(o=>D.ownControls(o.row).map(e=>D.text(e).slice(0,40))))].slice(0,8).join(' | '));}
  }else if(page==='joins'){const n=()=>[...document.querySelectorAll('a[href*="/groups/"]')].filter(a=>S.groupURL(a.href)).length;await look(()=>n()>0,10000);add('List of groups',n()>0,n()?'':'No groups were found. This is normal if you have not joined any.');}
  else if(page==='group'){const l=await look(()=>globalThis.AuroraGroupPost?.launcher(),12000);add('Post box of a group',!!l,l?'':'The “Write something…” box was not found in the first group of your list.');}
  return rows;
