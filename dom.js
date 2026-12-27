@@ -116,10 +116,28 @@ const D=globalThis.AuroraDOM={
   }
   return false;
  },
+ // Every post box in the home feed, also one without a readable Like button. Facebook gives each post a “Hide post by …” cross; numbered boxes are the second sign.
+ units(rows){
+  const HIDE='[aria-label^="Hide post" i],[aria-label^="Hide ad" i],[aria-label^="Ocultar publicación" i],[aria-label^="Ocultar anuncio" i]',BOX='[aria-posinset],[data-pagelet^="FeedUnit"]',out=[];
+  const outside=e=>!e.closest('[role="dialog"],[role="alertdialog"],[role="menu"]');
+  const marks=[...document.querySelectorAll(HIDE)].filter(e=>this.visible(e)&&outside(e));
+  for(const m of marks){
+   let u=m.closest(BOX);
+   if(!u){u=m;for(let p=m.parentElement;p&&!p.matches('body,main,[role="main"],[role="feed"]');p=p.parentElement){if(marks.some(x=>x!==m&&p.contains(x)&&!m.parentElement.contains(x))||rows.filter(r=>p.contains(r.row)).length>1)break;u=p;}}
+   if(!out.includes(u))out.push(u);
+  }
+  // A numbered box without the cross counts only when it looks like a post: it says who wrote it and has a like, comment or share button.
+  for(const u of document.querySelectorAll(BOX))if(this.visible(u)&&outside(u)&&!out.some(x=>x.contains(u)||u.contains(x))&&this.postInfo(u)&&this.controls(u).some(e=>/like|comment|share|gusta|comentar|compartir/i.test(this.text(e))))out.push(u);
+  return out.filter(u=>u.getBoundingClientRect().height>80);
+ },
+ unitName(u){
+  const m=[...u.querySelectorAll('[aria-label]')].map(e=>e.getAttribute('aria-label').match(/^(?:Hide post by|Ocultar (?:la )?publicación de) (.+)$/i)).find(Boolean),info=this.postInfo(u);
+  if(info&&!/^a post/.test(info))return info;return m?m[1].slice(0,60)+'’s post':info||'a post';
+ },
  // The small links in a post's header (its date, or the word "Ad"). Facebook fills in where they really lead only when the mouse passes over them. Links to people and groups are left alone.
  headerLinks(box){
   const top=box.getBoundingClientRect().top;
-  return [...box.querySelectorAll('a')].filter(e=>{const href=e.getAttribute('href')||'';return this.visible(e)&&e.getBoundingClientRect().top-top<=200&&!e.closest('h2,h3,h4,[data-ad-preview="message"],[data-ad-comet-preview="message"],[aria-label*="Comment by" i],[aria-label^="Comentario de" i]')&&!e.querySelector('img,image,video')&&!/\/(?:user|stories|hashtag)\//.test(href)&&!S.groupURL(e.href)&&!(S.profileURL(e.href)&&!S.postURL(e.href)&&!/__cft__|#/.test(href));}).slice(0,4);
+  return [...box.querySelectorAll('a')].filter(e=>{const href=e.getAttribute('href')||'';return this.visible(e)&&e.getBoundingClientRect().top-top<=200&&!e.closest('h2,h3,h4,[data-ad-preview="message"],[data-ad-comet-preview="message"],[aria-label*="Comment by" i],[aria-label^="Comentario de" i]')&&!e.querySelector('img,image,video')&&!/^(?:Hide|Ocultar) /i.test(e.getAttribute('aria-label')||'')&&!/\/(?:user|stories|hashtag)\//.test(href)&&!S.groupURL(e.href)&&!(S.profileURL(e.href)&&!S.postURL(e.href)&&!/__cft__|#/.test(href));}).slice(0,4);
  },
  // Moves the mouse over those links, without clicking, so that the true address appears.
  async unveil(box){

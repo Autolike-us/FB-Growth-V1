@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.6.2 — No post is left out silently
+- Home feed: when Facebook has not drawn a post's buttons yet, Aurora goes back to it and waits, instead of moving on.
+- A post that is left out always gets a line with the reason: it is an ad, it has no direct link, or its Like button was not found.
+
 ## 1.6.1 — Hidden ads
 - Home feed: Aurora moves the mouse over a post's date, without clicking, so Facebook shows where it leads. An ad gives itself away there and is skipped.
 - A home feed post that still has no direct link is skipped, because it may be an ad.

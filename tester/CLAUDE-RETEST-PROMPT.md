@@ -1,4 +1,4 @@
-You are testing my Chrome extension, Aurora Facebook Studio 1.6.1 TEST, on my real Facebook account. This build is preview only.
+You are testing my Chrome extension, Aurora Facebook Studio 1.6.2 TEST, on my real Facebook account. This build is preview only.
 
 RULES
 - Never post, comment, react, follow, add a friend, join, share or message, and never press Facebook's own buttons for these.
@@ -15,9 +15,9 @@ The answers are in the box under STATUS and "D · Results". If you cannot read t
 If STATUS is PAUSED: copy the MESSAGE and the debug report, press Stop, then go to the next check.
 
 CHECKS (only these 7, this is the last retest)
-1. Panel: does it show version 1.6.1? If not, stop and tell me.
-2. Home feed: Action "React to posts", From "Your home feed", limit 8. Start. Expect 8 previewed, every ad skipped, and no "without a direct link". Copy all result lines. For each previewed line look at the post: is one of them an ad? For each skipped line: was a normal post skipped? Then press "Update debug report" and copy the whole box, also if this check passes.
-3. Already liked: Action "React to posts", From "Pages / profiles", Target [PAGE OR PROFILE WITH A POST I LIKED], Posts per target 3, limit 3. Start. Expect the liked post to be skipped because it already has my reaction. Never like one for me. If I left the brackets in, write NOT DONE.
+1. Panel: does it show version 1.6.2? If not, stop and tell me.
+2. Home feed: Action "React to posts", From "Your home feed", limit 6. Start. It can take up to 5 minutes. Expect 6 previewed, and one line with a reason for every post it left out. Copy all result lines. Is one of the 6 an ad? Was a post passed over without a line? Then press "Update debug report" and copy the whole box, also if this check passes.
+3. Already liked: Action "React to posts", From "Pages / profiles", Target: the link of my own profile, Posts per target 10, limit 10. Start. Expect every post that already has my like to be skipped because it already has my reaction, and none of them in the list. Never like one for me. If none of the posts it looked at has my like, write NOT DONE.
 
 SPANISH (I change the language myself. After check 3, stop and ask me to set Facebook to Spanish. Go on when I say it is done.)
 4. On nasa's page press "List button names (for languages)" and copy the list. Do the same on one group page.

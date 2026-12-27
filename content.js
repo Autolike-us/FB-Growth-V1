@@ -169,7 +169,7 @@ if(c.action==='like')return listed(named(await likePost(root,key,s,c,id),info),c
 if(c.action==='comment')return listed(named(await commentPost(root,key,c,id),info),c.action,s.url,info);
 if(c.action==='share')return listed(named(await sharePost(root,key,c,id),info),c.action,s.url,info);throw Error('Unsupported post action.');}
 // Feed mode: work down the page the way a person does. Take the first post not handled yet, react/comment in place, then scroll on.
-const feedIgnored=new Set();
+const feedIgnored=new Set(),told=new Set(),unitDone=new WeakSet(),unitTried=new WeakSet();
 async function closeDialogs(id,s){
  for(let n=0;n<3;n++){const d=D.dialogs().find(x=>D.button(x,'Close'));const v=d?null:D.closeViewer();if(!d&&!v)break;await active(id);(d?D.button(d,'Close'):v).click();await wait(600);}
  // A post dialog can change the address bar; step back so the feed (and its scroll position) is still there for the next post.
@@ -184,6 +184,17 @@ async function feedRun(s,c,id,seen){
   await active(id);
   const rows=D.feedRows();if(rows.length)sawRows=true;
   const o=rows.find(r=>{const k=D.rowKey(r);return !seen.has(k)&&!feedIgnored.has(k);});
+  // Home feed: is there a post before this one that was not mentioned yet? Go to it first and give Facebook time to draw its buttons. If they never come, say so.
+  if(c.mode==='home'){
+   const u=D.units(rows).find(u=>!unitDone.has(u)&&!(o&&u.contains(o.row))&&(!o||u.compareDocumentPosition(o.row)&Node.DOCUMENT_POSITION_FOLLOWING));
+   if(u){
+    const mine=rows.filter(r=>u.contains(r.row)).map(r=>D.rowKey(r));if(mine.some(k=>seen.has(k)||told.has(k))){unitDone.add(u);continue;}
+    if(!unitTried.has(u)){unitTried.add(u);u.scrollIntoView({block:'center',behavior:'instant'});await wait(1500);continue;}
+    unitDone.add(u);await D.unveil(u);const what=D.unitName(u),k='over:'+what;if(!u.isConnected||seen.has(k)||seen.has('ad:'+what)||told.has(k)){T('Post left out again',what);continue;}
+    told.add(k);T('Post without a usable Like button',what,'| header:',D.headerShape(u),'| controls:',D.describeControls(u));
+    return{key:k,url:s.url,message:'Skipped: '+what+(D.isAd(u)?' is an ad.':': its Like button was not found.')};
+   }
+  }
   if(!o){
    D.advance(rows);await wait(2200);
    idle=D.feedRows().some(r=>{const k=D.rowKey(r);return !seen.has(k)&&!feedIgnored.has(k);})?0:idle+1;
@@ -193,7 +204,7 @@ async function feedRun(s,c,id,seen){
   idle=0;
   const key=D.rowKey(o),find=()=>D.feedRows().find(r=>D.rowKey(r)===key)||null;
   // Facebook can redraw a post, adverts above all, as soon as it scrolls into view. So look for the ad label before and after scrolling, and always say that it was left out.
-  const ad=box=>{if(c.mode!=='home'||!D.isAd(box))return null;const what=D.postInfo(box)||'this post',k='ad:'+what;feedIgnored.add(key);return seen.has(k)||feedIgnored.has(k)?{again:true}:(feedIgnored.add(k),{key:k,url:s.url,message:'Skipped: '+what+' is an ad.'});};
+  const ad=box=>{if(c.mode!=='home'||!D.isAd(box))return null;const what=D.postInfo(box)||'this post',k='ad:'+what;feedIgnored.add(key);told.add(key);return seen.has(k)||feedIgnored.has(k)?{again:true}:(feedIgnored.add(k),{key:k,url:s.url,message:'Skipped: '+what+' is an ad.'});};
   const before=ad(o.box);if(before){if(before.again)continue;return before;}
   o.row.scrollIntoView({block:'center',behavior:'instant'});await wait(600);
   if(c.mode==='home'){const now=find();if(now)await D.unveil(now.box);}
@@ -203,7 +214,7 @@ async function feedRun(s,c,id,seen){
   if(author&&AuroraEngine.excluded(author,'',c))return{key,url,message:'Skipped: excluded post author.'};
   const after=ad(cur.box);if(after){if(after.again)continue;return after;}
   // In the home feed a post that still shows no address of its own may be an ad whose label Facebook hides. Better to leave it out.
-  if(c.mode==='home'){T('Header',D.headerShape(cur.box));if(S.pageKey(url)===S.pageKey(s.url)){feedIgnored.add(key);const what=D.postInfo(cur.box)||'a post',k='nolink:'+what;if(seen.has(k)||feedIgnored.has(k))continue;feedIgnored.add(k);return{key:k,url:s.url,message:'Skipped: '+what+' has no direct link, so it may be an ad.'};}}
+  if(c.mode==='home'){T('Header',D.headerShape(cur.box));if(S.pageKey(url)===S.pageKey(s.url)){feedIgnored.add(key);told.add(key);const what=D.postInfo(cur.box)||'a post',k='nolink:'+what;if(seen.has(k)||feedIgnored.has(k))continue;feedIgnored.add(k);return{key:k,url:s.url,message:'Skipped: '+what+' has no direct link, so it may be an ad.'};}}
   const who=D.actor()||'browser',pk=S.pageKey(url)===S.pageKey(s.url)?key:S.pageKey(url);
   T('Feed post',key);const info=D.postInfo(cur.box);
   let r;
