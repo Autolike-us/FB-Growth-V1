@@ -282,7 +282,7 @@ async function recordShare(s,key,o){
 const mid=e=>{const r=e.getBoundingClientRect();return Math.hypot(r.left+r.width/2-innerWidth/2,r.top+r.height/2-innerHeight/2);};
 const DATE=/^(just now|yesterday.*|\d{1,2} ?(m|h|d|w|y|mins?|hrs?|hours?|days?|weeks?|years?)|(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]* \d{1,2}(, \d{4})?( at .*)?)$/i;
 function itemInfo(){
- const free=e=>D.visible(e)&&!e.closest('[role="banner"],[role="navigation"],[aria-label*="Comment by" i],[aria-label*="Notification" i]');
+ const free=e=>D.visible(e)&&!e.closest('[role="banner"],[role="navigation"],[aria-label*="Comment by" i],[aria-label^="Comentario de" i],[aria-label^="Respuesta de" i],[aria-label*="Notification" i]');
  const aud=[...document.querySelectorAll('[aria-label^="Shared with" i],[title^="Shared with" i],[alt^="Shared with" i]')].filter(free).sort((a,b)=>mid(a)-mid(b))[0];
  const audience=norm(aud&&(aud.getAttribute('aria-label')||aud.getAttribute('title')||aud.getAttribute('alt'))).replace(/^shared with /i,'').slice(0,40);
  const texts=[...document.querySelectorAll('[data-ad-preview="message"],[data-ad-comet-preview="message"]')].concat([...document.querySelectorAll('div[dir="auto"],span[dir="auto"]')]).filter(e=>free(e)&&!e.closest('h1,h2,h3,h4,[role="button"],a,[role="dialog"]'));
@@ -371,7 +371,7 @@ async function sharePair(s,c,H){
 async function wakeLinks(asked,shapes){
  const rows=D.feedRows();let woken=0;
  for(const {box} of rows){
-  const links=[...box.querySelectorAll('a')].filter(a=>D.visible(a)&&!a.closest('[aria-label*="Comment by" i]'));if(links.some(a=>S.postURL(a.href)))continue;
+  const links=[...box.querySelectorAll('a')].filter(a=>D.visible(a)&&!a.closest('[aria-label*="Comment by" i],[aria-label^="Comentario de" i],[aria-label^="Respuesta de" i]'));if(links.some(a=>S.postURL(a.href)))continue;
   for(const a of links.slice(0,12)){
    const h=a.getAttribute('href')||'';shapes.add(h.replace(/^https?:\/\/[^/]+/,'').replace(/=[^&#]*/g,'=…').replace(/[\w.\-]{4,}/g,w=>/^(groups|posts|photo|photos|reel|videos|permalink|story_fbid|fbid|profile|hashtag|watch|user|php|__cft__|__tn__)$/.test(w)?w:'x').slice(0,50)||'(none)');
    if(asked.has(a)||(h&&!/^(#|\?|https:\/\/www\.facebook\.com\/?[#?])/.test(h)))continue;
@@ -389,9 +389,9 @@ async function itemDates(keys){
  for(let i=0;i<20&&want.size&&stale<4;i++){
   const w=await wakeLinks(asked,shapes);cards=Math.max(cards,w.cards);
   for(const {box} of D.feedRows()){
-   const links=[...box.querySelectorAll('a[href]')].filter(a=>!a.closest('[aria-label*="Comment by" i]')),hit=links.map(a=>S.postURL(a.href)).filter(Boolean).map(u=>S.pageKey(u)).find(k=>want.has(k));if(!hit)continue;
+   const links=[...box.querySelectorAll('a[href]')].filter(a=>!a.closest('[aria-label*="Comment by" i],[aria-label^="Comentario de" i],[aria-label^="Respuesta de" i]')),hit=links.map(a=>S.postURL(a.href)).filter(Boolean).map(u=>S.pageKey(u)).find(k=>want.has(k));if(!hit)continue;
    const said=e=>[e.innerText,e.getAttribute('aria-label'),...(e.getAttribute('aria-labelledby')||'').split(/\s+/).filter(Boolean).map(id=>document.getElementById(id)?.textContent)].map(norm);
-   const date=[...box.querySelectorAll('a,span,abbr')].filter(e=>D.visible(e)&&!e.closest('[aria-label*="Comment by" i],[data-ad-preview="message"],[data-ad-comet-preview="message"]')).flatMap(said).find(t=>t&&t.length<40&&DATE.test(t));
+   const date=[...box.querySelectorAll('a,span,abbr')].filter(e=>D.visible(e)&&!e.closest('[aria-label*="Comment by" i],[aria-label^="Comentario de" i],[aria-label^="Respuesta de" i],[data-ad-preview="message"],[data-ad-comet-preview="message"]')).flatMap(said).find(t=>t&&t.length<40&&DATE.test(t));
    if(date){dates[hit]=date;want.delete(hit);}
   }
   const h=document.scrollingElement.scrollHeight;stale=h===height&&scrollY+innerHeight>=h-50?stale+1:0;height=h;
@@ -422,7 +422,7 @@ async function listItems(kind,onProgress){
    const art=a.closest('[role="article"]')||card||a.parentElement,img=a.querySelector('img')||art?.querySelector('img');
    if(/(^|\s)(unread|ready to view)/i.test(norm(a.innerText||'')))continue;
    if(kind==='reel'&&!img&&!a.querySelector('video'))continue;
-   const said=kind==='post'&&art?norm([...art.querySelectorAll('[data-ad-preview="message"],[data-ad-comet-preview="message"],div[dir="auto"]')].filter(e=>D.visible(e)&&!e.closest('h2,h3,h4,[role="button"],[aria-label*="Comment by" i]')).map(e=>e.innerText).find(t=>norm(t).length>3&&!/^facebook$/i.test(norm(t)))):'';
+   const said=kind==='post'&&art?norm([...art.querySelectorAll('[data-ad-preview="message"],[data-ad-comet-preview="message"],div[dir="auto"]')].filter(e=>D.visible(e)&&!e.closest('h2,h3,h4,[role="button"],[aria-label*="Comment by" i],[aria-label^="Comentario de" i],[aria-label^="Respuesta de" i]')).map(e=>e.innerText).find(t=>norm(t).length>3&&!/^facebook$/i.test(norm(t)))):'';
    let title=(said||norm((String(art?.innerText||'').split('\n').find(l=>l.trim().length>3&&!/^(like|comment|share|facebook$|\d)/i.test(l.trim())&&!(kind==='post'&&[...(art?.querySelectorAll('h2,h3,h4')||[])].some(h=>norm(h.innerText)===norm(l))))||a.getAttribute('aria-label')||img?.alt||''))).slice(0,70);
    if(GENERIC_T.test(title)||/ready to view/i.test(title))title='';
    map.set(key,{url:pu,kind,title:title||(isReel?'Reel '+(map.size+1):'Post '+(map.size+1)),thumb:String(img?.src||'').slice(0,500)});}};

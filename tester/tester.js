@@ -88,7 +88,7 @@ async function paint(){
  const g=groups.map(v=>row(v.id,T.groups.includes(v.id),v.name+flag(v))).join(''),i=items.map(v=>row(v.url,T.items.includes(v.url),v.kind.toUpperCase()+' '+about(v))).join('');
  if(g+i!==drawn){drawn=g+i;$('groups').innerHTML=g;$('items').innerHTML=i;$('groups').hidden=!g;$('items').hidden=!i;}
  if(x.health&&(!job||x.health.time>(job.startedAt||0)))$('results').textContent='FACEBOOK CHECK: '+x.health.state+'\n'+x.health.rows.map(r=>(r.ok?'WORKING ':'PROBLEM ')+r.name+(r.detail?' · '+r.detail:'')).join('\n');
- else if(job){const since=(x.history||[]).filter(h=>h.time>=(job.startedAt||0)).slice(-25);$('results').textContent=since.map((h,n)=>`${n+1}. ${h.message}`).join('\n')||'Working…';}
+ else if(job){const since=(x.history||[]).filter(h=>h.time>=(job.startedAt||0)).slice(-25);$('results').textContent=since.map((h,n)=>`${n+1}. ${h.message}`).join('\n')||'Working…';if(st==='completed'&&job.items?.length)$('results').textContent+='\nLIST TO APPROVE: '+job.items.length+' lines'+(job.items.some(i=>!i.url)?' ('+job.items.filter(i=>!i.url).length+' without a direct link)':'');}
 }
 chrome.storage.onChanged.addListener((ch,a)=>{if(a!=='local')return;if(ch.health||ch.gpItemInfo||ch.job||ch.gpLoad||ch.gpItemsLoad||ch.gpFlags||ch.history)paint();if(ch.job&&['paused','completed','stopped'].includes(ch.job.newValue?.status))report();});
 paint();report();

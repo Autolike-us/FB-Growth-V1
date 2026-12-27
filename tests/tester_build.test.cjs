@@ -62,7 +62,7 @@ if(!part){
   check('a reel only friends can see is skipped with the reason',/0 previewed, 1 skipped/.test(t)&&/Only my friends see this cake.*Your friends/.test(await el('results').innerText()));
   }
   if(part==='health'){await loadGroups();await el('health').click();await pg.waitForFunction(()=>/FACEBOOK CHECK: done/.test(document.getElementById('aurora-tester')?.shadowRoot.getElementById('results')?.textContent||''),null,{timeout:90000});
-  {const h=await el('results').innerText();check('Check Facebook reports every part as working: '+h.replace(/\n/g,' / '),(h.match(/WORKING/g)||[]).length===6&&!/PROBLEM/.test(h));}
+  {const h=await el('results').innerText();check('Check Facebook reports every part as working: '+h.replace(/\n/g,' / '),(h.match(/WORKING/g)||[]).length===7&&!/PROBLEM/.test(h));}
   }
   if(part==='dates'){const sw=ctx.serviceWorkers()[0]||await ctx.waitForEvent('serviceworker');
    await sw.evaluate(()=>chrome.storage.local.set({gpItemsLoad:{state:'done',kind:'reel',n:1,time:Date.now(),items:[{url:'https://www.facebook.com/reel/12345',kind:'reel',title:'Reel 1'}]}}));

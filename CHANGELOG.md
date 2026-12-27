@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.6.0 — Safer to go live
+- **Approve before going live.** After a preview, untick what you do not want, change a comment if needed, and press "Do these". Only those lines are done.
+- **Slow start**, on by default: 10 live actions a day in week 1, then 15, 20 and 25. Group posts and shares keep their own daily limit.
+- **Full stop on a warning.** A captcha, a security check or a restriction now ends the task and keeps live tasks off for 24 hours. A plain “try again later” still only pauses it.
+- **Start here** guide in English and Spanish, and a notice about the risk to your account before the first live task.
+- **Facebook in Spanish** (new): Aurora knows the Spanish button names. Preview first and read the results. Sharing and posting to groups still need English.
+- A comment that merely contains words like “captcha” no longer counts as a warning.
+- An approved post is checked again: if its link now shows another post, it is skipped.
+
 ## 1.5.2 — Ads are named when skipped
 - An advert that Facebook redraws while the page scrolls was left out without a word. It is now listed (“Skipped: … is an ad”) and counted, once.
 

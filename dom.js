@@ -22,11 +22,11 @@ const D=globalThis.AuroraDOM={
   for(let p=anchor;p;p=p.parentElement){if(/auto|scroll/.test(getComputedStyle(p).overflowY)&&p.scrollHeight>p.clientHeight+1){p.scrollBy({top:Math.max(300,p.clientHeight*.8),behavior:'instant'});return;}}
   window.scrollBy({top:Math.max(500,innerHeight*.8),behavior:'instant'});
  },
- text(e){const label=e?.getAttribute('aria-label');return label?this.canonical(label):String(e?.innerText||e?.textContent||'').trim().replace(/\s+/g,' ');},
+ text(e){const label=e?.getAttribute('aria-label'),es=t=>globalThis.AuroraWords?AuroraWords.en(t):t;return label?this.canonical(label):es(String(e?.innerText||e?.textContent||'').trim().replace(/\s+/g,' '));},
  // Facebook now puts the post owner's name in the labels of the post's own buttons ("React with Like to NASA's post", "Comment on NASA's post, 10 comments",
  // "Share NASA's post", "Send Ana's post"). Turn those back into the plain names used everywhere else. The same buttons under a comment or reply keep their full label.
  canonical(value){
-  const t=String(value||'').trim().replace(/\s+/g,' '),R='(Like|Love|Care|Haha|Wow|Sad|Angry)';let m;
+  const raw=String(value||'').trim().replace(/\s+/g,' '),t=globalThis.AuroraWords?AuroraWords.en(raw):raw,R='(Like|Love|Care|Haha|Wow|Sad|Angry)';let m;
   if((m=t.match(new RegExp('^(React with|Remove|Change|You reacted with) '+R+'(?: reaction)? (?:to|from|on|for) (.+)$')))){if(/['’]s? (?:comment|reply)\b/i.test(m[3]))return t;return m[1]==='React with'?m[2]:m[1]+' '+m[2];}
   if(/^Comment on (?!this (?:post|reel)$)./.test(t)&&!/['’]s? (?:comment|reply)$/i.test(t))return 'Leave a comment';
   if(/^Share .+/.test(t)&&!/^Share (?:now|to|this|reel|with|in|on|via|your|a|an|as|link|something)\b/i.test(t))return 'Share';
@@ -37,14 +37,14 @@ const D=globalThis.AuroraDOM={
  button(root,...labels){const matches=this.controls(root).filter(e=>labels.includes(this.text(e)));return matches.length===1?matches[0]:null;},
  scope(){const mains=[...document.querySelectorAll('[role="main"],main')].filter(e=>this.visible(e));const score=e=>e.querySelectorAll('[role="article"],[role="feed"],[data-pagelet*="FeedUnit"],h1').length;return mains.sort((a,b)=>score(b)-score(a))[0]||null;},
  // A post viewer that opened over the feed (often without role=dialog): the container holding a comment editor and a Close button.
- viewerRoot(){for(const f of document.querySelectorAll('[contenteditable="true"][role="textbox"],textarea')){if(!this.visible(f)||!/comment/i.test(f.getAttribute('aria-label')||'')||/repl/i.test(f.getAttribute('aria-label')||''))continue;for(let p=f.parentElement,i=0;p&&p!==document.body&&i<25;p=p.parentElement,i++){if(this.controls(p).some(e=>/^Close$/i.test(this.text(e))))return p;}}return null;},
+ viewerRoot(){for(const f of document.querySelectorAll('[contenteditable="true"][role="textbox"],textarea')){if(!this.visible(f)||!/comment|comentar/i.test(f.getAttribute('aria-label')||'')||/repl|respond|respuesta/i.test(f.getAttribute('aria-label')||''))continue;for(let p=f.parentElement,i=0;p&&p!==document.body&&i<25;p=p.parentElement,i++){if(this.controls(p).some(e=>/^Close$/i.test(this.text(e))))return p;}}return null;},
  closeViewer(){const r=this.viewerRoot();const b=r&&this.controls(r).find(e=>/^Close$/i.test(this.text(e)));return b||null;},
  dialogs(){return [...document.querySelectorAll('[role="dialog"],[role="alertdialog"]')].filter(e=>this.visible(e));},
- ownControls(root){return this.controls(root).filter(e=>{if(e.closest('[aria-label*="Comment by" i],[data-testid*="comment" i]'))return false;const a=e.closest('[role="article"]');return !a||a===root||!root.contains(a);});},
+ ownControls(root){return this.controls(root).filter(e=>{if(e.closest('[aria-label*="Comment by" i],[aria-label^="Comentario de" i],[aria-label^="Respuesta de" i],[data-testid*="comment" i]'))return false;const a=e.closest('[role="article"]');return !a||a===root||!root.contains(a);});},
  actionRows(root,media=false){
   const rows=[];
   for(const reaction of this.controls(root).filter(e=>this.reactionControl(e)&&(!media||this.viewport(e)))){
-   if(reaction.closest('[aria-label*="Comment by" i],[data-testid*="comment" i]'))continue;
+   if(reaction.closest('[aria-label*="Comment by" i],[aria-label^="Comentario de" i],[aria-label^="Respuesta de" i],[data-testid*="comment" i]'))continue;
    for(let node=reaction.parentElement;node&&root.contains(node);node=node.parentElement){
     const controls=this.ownControls(node),labels=controls.map(e=>this.text(e));
     if(controls.filter(e=>this.reactionControl(e)).length!==1)break;
@@ -59,14 +59,14 @@ const D=globalThis.AuroraDOM={
   if(!S.postURL(url))return null;
   const key=S.pageKey(url),current=S.pageKey(location.href)===key;
   const photo=/^\/photo(?:\.php|\/)?$/.test(location.pathname),media=/\/(?:reel|watch|videos)(?:\/|$)/.test(location.pathname);
-  const linksMatch=e=>[...e.querySelectorAll('a[href]')].some(a=>!a.closest('[aria-label*="Comment by" i],[data-testid*="comment" i]')&&S.postURL(a.href)&&S.pageKey(a.href)===key);
+  const linksMatch=e=>[...e.querySelectorAll('a[href]')].some(a=>!a.closest('[aria-label*="Comment by" i],[aria-label^="Comentario de" i],[aria-label^="Respuesta de" i],[data-testid*="comment" i]')&&S.postURL(a.href)&&S.pageKey(a.href)===key);
   // Dialog posts frequently have their own article wrapper. Inspect their action rows
   // before the background feed; ownControls(dialog) intentionally excludes nested articles.
   const candidates=current?this.dialogs().filter(d=>this.actionRows(d,media).length):[];
   const foreground=candidates.filter(d=>!candidates.some(other=>other!==d&&d.contains(other)));
   if(foreground.length>1)return null;
   const main=foreground[0]||((photo||media)&&current?document.body:this.scope());if(!main)return null;
-  const all=[...main.querySelectorAll('[role="article"]')].filter(e=>this.visible(e)&&!e.matches('[aria-label*="Comment by" i],[data-testid*="comment" i]'));
+  const all=[...main.querySelectorAll('[role="article"]')].filter(e=>this.visible(e)&&!e.matches('[aria-label*="Comment by" i],[aria-label^="Comentario de" i],[aria-label^="Respuesta de" i],[data-testid*="comment" i]'));
   const hasActions=a=>this.reactionButton(a)&&this.ownControls(a).some(e=>/^(Share|Share this post|Share reel)$|^Send this to friends/.test(this.text(e)))&&(this.field(a)||this.ownControls(a).some(e=>/^(Comment|Comments|Comment on this post|Leave a comment|Comment on this reel)$/.test(this.text(e))));
   const matched=all.filter(a=>linksMatch(a)&&hasActions(a));if(matched.length===1)return matched[0];if(matched.length>1)return null;
   if(!current)return null;
@@ -83,7 +83,7 @@ const D=globalThis.AuroraDOM={
  },
  // Feed mode: locate posts by their action bar (Like + Comment/Share), not by role="article", which Facebook does not reliably set.
  feedRows(){
-  const blocked='[role="dialog"],[role="alertdialog"],[data-pagelet*="Cover" i],[data-pagelet*="ProfileHeader" i],[aria-label*="Comment by" i],[aria-label*="Reply by" i],[data-testid*="comment" i]';
+  const blocked='[role="dialog"],[role="alertdialog"],[data-pagelet*="Cover" i],[data-pagelet*="ProfileHeader" i],[aria-label*="Comment by" i],[aria-label^="Comentario de" i],[aria-label^="Respuesta de" i],[aria-label*="Reply by" i],[data-testid*="comment" i]';
   const commentish=t=>/^(Comment|Comments|Leave a comment|Comment on this post|Write a comment)/i.test(t),shareish=t=>/^(Share|Share this post|Send this to friends)/i.test(t);
   // A reacted post exposes both "Remove Like" and "Change Like reaction"; only the first is the primary control.
   const primary=e=>this.reactionControl(e)&&!/^Change /i.test(this.text(e));
@@ -107,7 +107,7 @@ const D=globalThis.AuroraDOM={
   if([...box.querySelectorAll('a[href*="/ads/about"]')].some(e=>this.visible(e)))return true;
   const drawn=e=>{const r=e.getBoundingClientRect(),out=[];const w=document.createTreeWalker(e,NodeFilter.SHOW_TEXT);for(let n;(n=w.nextNode());){const p=n.parentElement,cs=getComputedStyle(p);if(cs.display==='none'||cs.visibility==='hidden'||cs.opacity==='0')continue;for(let i=0;i<n.data.length;i++){const g=document.createRange();g.setStart(n,i);g.setEnd(n,i+1);const q=g.getBoundingClientRect();if(q.width&&q.top<r.bottom-1&&q.bottom>r.top+1&&q.left>=r.left-1&&q.right<=r.right+1)out.push([q.left,n.data[i]]);}}return out.sort((a,b)=>a[0]-b[0]).map(x=>x[1]).join('');};
   for(const e of box.querySelectorAll('a,span,use')){
-   if(e.closest('[data-ad-preview="message"],[data-ad-comet-preview="message"],[aria-label*="Comment by" i],h2,h3,h4'))continue;
+   if(e.closest('[data-ad-preview="message"],[data-ad-comet-preview="message"],[aria-label*="Comment by" i],[aria-label^="Comentario de" i],[aria-label^="Respuesta de" i],h2,h3,h4'))continue;
    const r=e.getBoundingClientRect();if(r.top-top>130||(e.localName!=='use'&&!this.visible(e)))continue;
    if(e.localName==='use'){const id=(e.getAttribute('href')||e.getAttribute('xlink:href')||'').replace(/^#/,'');if(id&&AD.test(clean(document.getElementById(id)?.textContent)))return true;continue;}
    const named=[e.getAttribute('aria-label'),...(e.getAttribute('aria-labelledby')||'').split(/\s+/).filter(Boolean).map(id=>document.getElementById(id)?.textContent)];
@@ -118,7 +118,7 @@ const D=globalThis.AuroraDOM={
  },
  rowKey(o){
   if(this.keys?.has(o.row))return this.keys.get(o.row);
-  const link=[...o.box.querySelectorAll('a[href]')].filter(l=>!l.closest('[aria-label*="Comment by" i],[data-testid*="comment" i]')).map(l=>S.postURL(l.href)).find(Boolean);
+  const link=[...o.box.querySelectorAll('a[href]')].filter(l=>!l.closest('[aria-label*="Comment by" i],[aria-label^="Comentario de" i],[aria-label^="Respuesta de" i],[data-testid*="comment" i]')).map(l=>S.postURL(l.href)).find(Boolean);
   let key=link?S.pageKey(link):null;
   if(!key){
    // No permalink rendered yet: identify by the post's own text (author + caption), never just the shared button labels.
@@ -136,16 +136,16 @@ const D=globalThis.AuroraDOM={
   window.scrollBy({top:Math.max(300,innerHeight*.6),behavior:'instant'});
  },
  probe(){const seen=new Set(),out=[];for(const e of document.querySelectorAll('[aria-label],button,[role="button"]')){if(!this.visible(e))continue;const t=this.text(e).slice(0,40);if(/like|comment|share|react|send/i.test(t)&&!seen.has(t)){seen.add(t);out.push(t);}}return 'articles='+document.querySelectorAll('[role="article"]').length+'; controls: '+(out.slice(0,16).join(' | ')||'none');},
- feedArticles(){return [...document.querySelectorAll('[role="article"]')].filter(e=>this.visible(e)&&!e.parentElement?.closest('[role="article"]')&&!e.closest('[role="dialog"],[role="alertdialog"],[data-pagelet*="Cover" i],[data-pagelet*="ProfileHeader" i]')&&!e.matches('[aria-label*="Comment by" i],[aria-label*="Reply by" i]')).sort((a,b)=>a.getBoundingClientRect().top-b.getBoundingClientRect().top);},
+ feedArticles(){return [...document.querySelectorAll('[role="article"]')].filter(e=>this.visible(e)&&!e.parentElement?.closest('[role="article"]')&&!e.closest('[role="dialog"],[role="alertdialog"],[data-pagelet*="Cover" i],[data-pagelet*="ProfileHeader" i]')&&!e.matches('[aria-label*="Comment by" i],[aria-label^="Comentario de" i],[aria-label^="Respuesta de" i],[aria-label*="Reply by" i]')).sort((a,b)=>a.getBoundingClientRect().top-b.getBoundingClientRect().top);},
  articleKey(a){
   if(this.keys?.has(a))return this.keys.get(a);
-  const link=[...a.querySelectorAll('a[href]')].filter(l=>!l.closest('[aria-label*="Comment by" i],[data-testid*="comment" i]')).map(l=>S.postURL(l.href)).find(Boolean);
+  const link=[...a.querySelectorAll('a[href]')].filter(l=>!l.closest('[aria-label*="Comment by" i],[aria-label^="Comentario de" i],[aria-label^="Respuesta de" i],[data-testid*="comment" i]')).map(l=>S.postURL(l.href)).find(Boolean);
   let key=link?S.pageKey(link):null;
   if(!key){const t=String(a.innerText||'').replace(/\s+/g,' ').trim().slice(0,160);if(!t)return null;let h=0;for(const ch of t)h=(h*31+ch.codePointAt(0))|0;key='txt:'+h;}
   (this.keys??=new WeakMap).set(a,key);return key;
  },
  feedPosts(){
-  const blocked='[aria-label*="Comment by" i],[data-testid*="comment" i],[data-pagelet*="Cover" i],[data-pagelet*="ProfileHeader" i],[data-pagelet*="PageHeader" i],[role="dialog"],[role="alertdialog"]';
+  const blocked='[aria-label*="Comment by" i],[aria-label^="Comentario de" i],[aria-label^="Respuesta de" i],[data-testid*="comment" i],[data-pagelet*="Cover" i],[data-pagelet*="ProfileHeader" i],[data-pagelet*="PageHeader" i],[role="dialog"],[role="alertdialog"]';
   // Facebook can render its feed beside main or in a second main container.
   // Keep discovery tied to articles/FeedUnits/explicit feeds, never every link on the page.
   const cards=[...document.querySelectorAll('[role="article"],[data-pagelet*="FeedUnit"]')].filter(e=>this.visible(e)&&!e.closest(blocked));
@@ -161,22 +161,22 @@ const D=globalThis.AuroraDOM={
  headerMatch(re){return this.headerControls().find(e=>re.test(this.text(e)))||null;},
  headerButton(...labels){const buttons=this.headerControls().filter(e=>labels.includes(this.text(e)));return buttons[0]||null;},
  author(root){return [...root.querySelectorAll('h2 a[href],h3 a[href],strong a[href],a[data-profile-link]')].filter(e=>this.visible(e)).map(e=>S.profileURL(e.href)).find(Boolean)||null;},
- actor(){return [...document.querySelectorAll('[role="banner"] a[href],nav a[href],[role="navigation"] a[href]')].filter(e=>this.visible(e)&&(/^(Your profile|Profile|Account)$/i.test(e.getAttribute('aria-label')||'')||e.querySelector('img[alt="Your profile"],img[alt="Your profile picture"]'))).map(e=>S.profileURL(e.href)).find(Boolean)||null;},
+ actor(){return [...document.querySelectorAll('[role="banner"] a[href],nav a[href],[role="navigation"] a[href]')].filter(e=>this.visible(e)&&(/^(Your profile|Profile|Account|Tu perfil|Perfil|Cuenta)$/i.test(e.getAttribute('aria-label')||'')||e.querySelector('img[alt="Your profile"],img[alt="Your profile picture"],img[alt="Tu perfil"],img[alt="Tu foto del perfil"]'))).map(e=>S.profileURL(e.href)).find(Boolean)||null;},
  reactionControl(e){return !/^(?:Like|Love|Care|Haha|Wow|Sad|Angry):|\d+\s*(?:people|person|reaction)|see who reacted/i.test(this.text(e))&&(/^(Like|Love|Care|Haha|Wow|Sad|Angry|(?:Remove |Change |You reacted with )(?:Like|Love|Care|Haha|Wow|Sad|Angry)(?: reaction)?)$/.test(this.text(e))||!!this.selectedReaction(e));},
  reactionButton(root){const arr=this.ownControls(root).filter(e=>this.reactionControl(e));return arr.length===1?arr[0]:this.lenient?this.looseLike(root):null;},
  // Feed mode only: Facebook's feed markup varies, so accept any labelled Like control in the post's own action row.
  looseLike(a){
   const names=/^(Like|Love|Care|Haha|Wow|Sad|Angry|(?:Remove |Change |You reacted with )(?:Like|Love|Care|Haha|Wow|Sad|Angry)(?: reaction)?)$/;
-  const own=[...a.querySelectorAll('[role="button"],button,[aria-label],[tabindex="0"]')].filter(e=>this.visible(e)&&e.getAttribute('aria-disabled')!=='true'&&!e.closest('[aria-label*="Comment by" i],[aria-label*="Reply by" i],[data-testid*="comment" i]')&&(()=>{const ar=e.closest('[role="article"]');return !ar||ar===a||!a.contains(ar);})());
+  const own=[...a.querySelectorAll('[role="button"],button,[aria-label],[tabindex="0"]')].filter(e=>this.visible(e)&&e.getAttribute('aria-disabled')!=='true'&&!e.closest('[aria-label*="Comment by" i],[aria-label^="Comentario de" i],[aria-label^="Respuesta de" i],[aria-label*="Reply by" i],[data-testid*="comment" i]')&&(()=>{const ar=e.closest('[role="article"]');return !ar||ar===a||!a.contains(ar);})());
   const hits=own.filter(e=>names.test(this.text(e))||this.selectedReaction(e)),outer=hits.filter(e=>!hits.some(o=>o!==e&&e.contains(o)));
   const row=outer.filter(e=>{for(let p=e.parentElement;p&&p!==a;p=p.parentElement){const t=[...p.querySelectorAll('[role="button"],button,[aria-label]')].map(x=>this.text(x));if(t.some(x=>/^Comment/.test(x))&&t.some(x=>/^(Share|Send)/.test(x)))return true;}return false;});
   return (row.length?row:outer)[0]||null;
  },
  // "NASA’s post “Today we launched…”": who wrote this post and how it starts, so a person can check the target before going live.
  postInfo(box){
-  if(!box)return'';const own=e=>this.visible(e)&&!e.closest('[aria-label*="Comment by" i],[aria-label*="Reply by" i],[data-testid*="comment" i]'),tidy=t=>String(t||'').replace(/\s+/g,' ').trim();
+  if(!box)return'';const own=e=>this.visible(e)&&!e.closest('[aria-label*="Comment by" i],[aria-label^="Comentario de" i],[aria-label^="Respuesta de" i],[aria-label*="Reply by" i],[data-testid*="comment" i]'),tidy=t=>String(t||'').replace(/\s+/g,' ').trim();
   let who='',what='post';
-  for(const e of box.querySelectorAll('[role="button"][aria-label],button[aria-label]')){if(!own(e))continue;const m=tidy(e.getAttribute('aria-label')).match(/^(?:React with \w+ to|Remove \w+(?: reaction)? from|Change \w+ reaction on|Comment on) (.+?)['’]s? (post|reel|video|photo)\b/i);if(m){who=m[1];what=m[2].toLowerCase();break;}}
+  for(const e of box.querySelectorAll('[role="button"][aria-label],button[aria-label]')){if(!own(e))continue;const m=tidy(e.getAttribute('aria-label')).match(/^(?:React with \w+ to|Remove \w+(?: reaction)? from|Change \w+ reaction on|Comment on) (.+?)['’]s? (post|reel|video|photo)\b/i);if(m){who=m[1];what=m[2].toLowerCase();break;}const es=globalThis.AuroraWords?.on()&&AuroraWords.owner(e.getAttribute('aria-label'));if(es){who=es.who;what=es.what;break;}}
   if(!who){const a=[...box.querySelectorAll('h2 a[href],h3 a[href],h4 a[href],strong a[href],a[data-profile-link]')].find(e=>own(e)&&S.profileURL(e.href)&&tidy(e.innerText));who=tidy(a?.innerText);}
   const said=[...box.querySelectorAll('[data-ad-preview="message"],[data-ad-comet-preview="message"],div[dir="auto"]')].filter(e=>own(e)&&!e.closest('h2,h3,h4,[role="button"],a')).map(e=>tidy(e.innerText)).find(t=>t.length>3&&t!==who&&!/^facebook$/i.test(t))||'';
   if(!who&&!said)return'';
@@ -220,7 +220,7 @@ const D=globalThis.AuroraDOM={
   const canonical=['Like','Love','Care','Haha','Wow','Sad','Angry'];
   const selector='button,[role="button"],[role="radio"],[role="menuitem"],[data-interactable*="|click|"]';
   const tr=target.getBoundingClientRect();
-  const all=[...document.querySelectorAll(selector)].filter(e=>e!==target&&this.visible(e)&&!e.closest('[aria-label*="Comment by" i]')&&this.reactionName(e)&&Math.abs(e.getBoundingClientRect().top-tr.top)<220);
+  const all=[...document.querySelectorAll(selector)].filter(e=>e!==target&&this.visible(e)&&!e.closest('[aria-label*="Comment by" i],[aria-label^="Comentario de" i],[aria-label^="Respuesta de" i]')&&this.reactionName(e)&&Math.abs(e.getBoundingClientRect().top-tr.top)<220);
   const palettes=[];
   for(const item of all)for(let parent=item.parentElement,n=0;parent&&parent!==document.body&&n<8;parent=parent.parentElement,n++){
    if(parent.matches('[role="article"],[role="main"],main'))break;
@@ -232,13 +232,13 @@ const D=globalThis.AuroraDOM={
  },
  pointByReaction(e,name){
   if(!this.visible(e))return null;const r=e.getBoundingClientRect(),sel='button,[role="button"],[role="radio"],[role="menuitem"],[data-interactable*="|click|"]';
-  for(const [fx,fy] of [[.5,.5],[.5,.3],[.5,.7],[.3,.5],[.7,.5]]){const x=r.left+r.width*fx,y=r.top+r.height*fy;if(x<0||y<0||x>=innerWidth||y>=innerHeight)continue;const hit=document.elementFromPoint(x,y),ctl=hit?.closest(sel);if(hit&&ctl&&this.reactionName(ctl)===name&&!hit.closest('[aria-label*="Comment by" i]'))return{x,y,hit};}
+  for(const [fx,fy] of [[.5,.5],[.5,.3],[.5,.7],[.3,.5],[.7,.5]]){const x=r.left+r.width*fx,y=r.top+r.height*fy;if(x<0||y<0||x>=innerWidth||y>=innerHeight)continue;const hit=document.elementFromPoint(x,y),ctl=hit?.closest(sel);if(hit&&ctl&&this.reactionName(ctl)===name&&!hit.closest('[aria-label*="Comment by" i],[aria-label^="Comentario de" i],[aria-label^="Respuesta de" i]'))return{x,y,hit};}
   return null;
  },
  reactionChoice(name,target){
   const selector='button,[role="button"],[role="radio"],[role="menuitem"],[data-interactable*="|click|"]';
   const near=e=>{const r=e.getBoundingClientRect(),t=target.getBoundingClientRect();return r.width>0&&r.height>0&&Math.abs(r.top-t.top)<220&&r.right>t.left-100&&r.left<t.right+650;};
-  const matches=[...document.querySelectorAll(selector)].filter(e=>e!==target&&this.visible(e)&&near(e)&&!e.closest('[aria-label*="Comment by" i]')&&this.reactionName(e)===name);
+  const matches=[...document.querySelectorAll(selector)].filter(e=>e!==target&&this.visible(e)&&near(e)&&!e.closest('[aria-label*="Comment by" i],[aria-label^="Comentario de" i],[aria-label^="Respuesta de" i]')&&this.reactionName(e)===name);
   const outer=matches.filter(e=>!matches.some(a=>a!==e&&a.contains(e)));if(outer.length===1)return {element:outer[0],method:'label'};
   const palette=this.reactionPalette(target);if(!palette)return null;
   const i=['Like','Love','Care','Haha','Wow','Sad','Angry'].indexOf(name);if(i<0)return null;
@@ -246,7 +246,7 @@ const D=globalThis.AuroraDOM={
  },
  reacted(button){if(!button)return null;if(this.selectedReaction(button))return true;if(button.getAttribute('aria-pressed')==='true'||/^Remove |^(Love|Care|Haha|Wow|Sad|Angry)$/.test(this.text(button)))return true;if(button.getAttribute('aria-pressed')==='false'||this.text(button)==='Like')return false;return null;},
  commentRows(root){return [...(root?.querySelectorAll('[role="article"]')||[])].filter(e=>e!==root&&this.visible(e));},
- field(root){if(!root)return null;const arr=[...root.querySelectorAll('textarea,[contenteditable="true"][role="textbox"],div[contenteditable="true"][aria-label]')].filter(e=>this.visible(e)&&/comment/i.test(e.getAttribute('aria-label')||e.getAttribute('placeholder')||'')&&!/repl/i.test(e.getAttribute('aria-label')||e.getAttribute('placeholder')||''));return arr.length===1||(this.lenient&&arr.length>1)?arr[0]:null;},
+ field(root){if(!root)return null;const arr=[...root.querySelectorAll('textarea,[contenteditable="true"][role="textbox"],div[contenteditable="true"][aria-label]')].filter(e=>this.visible(e)&&/comment|comentar/i.test(e.getAttribute('aria-label')||e.getAttribute('placeholder')||'')&&!/repl|respond|respuesta/i.test(e.getAttribute('aria-label')||e.getAttribute('placeholder')||''));return arr.length===1||(this.lenient&&arr.length>1)?arr[0]:null;},
  // Types one character at a time with human-like, uneven pauses (longer at spaces and punctuation, an occasional hesitation).
  async typeHuman(f,text,tick){
   const wait=ms=>new Promise(r=>setTimeout(r,ms));f.focus();
@@ -258,8 +258,25 @@ const D=globalThis.AuroraDOM={
   }
  },
  // The send arrow sits next to the editor; look outward from it a few levels for a Comment/Post/Send control.
- submitFor(field){for(let p=field.parentElement,i=0;p&&p!==document.body&&i<7;p=p.parentElement,i++){const b=this.controls(p).find(e=>/^(Comment|Post|Post comment|Send|Reply|Submit)$/i.test(this.text(e))&&!e.contains(field));if(b)return b;}return null;},
+ submitFor(field){for(let p=field.parentElement,i=0;p&&p!==document.body&&i<7;p=p.parentElement,i++){const b=this.controls(p).find(e=>(/^(Comment|Post|Post comment|Send|Reply|Submit)$/i.test(this.text(e))||globalThis.AuroraWords?.on()&&/^(Comentar|Enviar)$/i.test((e.getAttribute('aria-label')||e.innerText||'').trim()))&&!e.contains(field));if(b)return b;}return null;},
  fieldText(f){return 'value'in f?f.value:f.innerText;},
  type(f,text){f.focus();if('value'in f){const proto=f.tagName==='TEXTAREA'?HTMLTextAreaElement.prototype:HTMLInputElement.prototype;Object.getOwnPropertyDescriptor(proto,'value').set.call(f,text);f.dispatchEvent(new InputEvent('input',{bubbles:true,inputType:'insertText',data:text}));}else{document.execCommand('selectAll',false);if(!document.execCommand('insertText',false,text)){f.textContent=text;f.dispatchEvent(new InputEvent('input',{bubbles:true,inputType:'insertText',data:text}));}}},
- warning(){if(/\/(?:login|checkpoint|recover)(?:[/?]|$)/.test(location.pathname)||document.querySelector('input[type="password"]'))return 'Sign in or complete verification on Facebook, then resume.';const lang=document.documentElement.lang;if(lang&&!/^en(?:-|$)/i.test(lang))return 'Use Facebook in English so action labels can be verified. (On Facebook: your picture → Settings & privacy → Language → English, then press Resume. Your own posts and comments can be in any language.)';const zones=[...document.querySelectorAll('[role="alert"],[role="alertdialog"],[role="dialog"],h1,h2')].filter(e=>this.visible(e));for(const e of zones){const text=e.innerText||e.textContent||'';if(/temporarily blocked|you.re temporarily blocked|we limit how often|you can.t use this feature|account restricted|try again later|confirm your identity|security check|enter the code|captcha|verify you.re human/i.test(text))return 'Facebook requested a restriction or verification. Check the task tab before resuming.'+(/temporarily blocked|we limit how often|you can.t use this feature|account restricted/i.test(text)?' Facebook says this account is limited.':'');}return null;}
+ // What Facebook itself says about this account. The wording decides what happens next (see guard.js): a captcha, a security check and a restriction end the task, the rest pauses it.
+ warning(english){
+  if(/\/checkpoint(?:[/?]|$)/.test(location.pathname))return 'Facebook requested a security check. Aurora stopped the task. Complete it yourself in the Facebook tab.';
+  if(/\/(?:login|recover)(?:[/?]|$)/.test(location.pathname)||document.querySelector('input[type="password"]'))return 'Sign in or complete verification on Facebook, then resume.';
+  const lang=document.documentElement.lang;
+  if(lang&&!(english?/^en(?:-|$)/i:/^(?:en|es)(?:-|$)/i).test(lang))return 'Use Facebook in English so action labels can be verified. (On Facebook: your picture → Settings & privacy → Language → English, then press Resume. Your own posts and comments can be in any language.)';
+  for(const e of [...document.querySelectorAll('[role="alert"],[role="alertdialog"],[role="dialog"],h1,h2')].filter(e=>this.visible(e))){
+   // An open post is a window too, and somebody's comment may contain the same words.
+   if(e.matches('[role="dialog"]')&&e.querySelector('[role="article"],[contenteditable="true"],[data-ad-preview="message"],[data-ad-comet-preview="message"]'))continue;
+   if(e.closest('[role="article"],[data-ad-preview="message"],[data-ad-comet-preview="message"]'))continue;
+   const text=e.innerText||e.textContent||'';if(text.length>1500)continue;
+   if(/temporarily blocked|we limit how often|you can.t use this feature|account (?:is |has been )?restricted|bloqueado temporalmente|bloqueamos temporalmente|limitamos la frecuencia|no puedes usar esta función|cuenta (?:está |ha sido )?restringida/i.test(text))return 'Facebook requested a restriction: it says this account is limited. Aurora stopped the task. Read the message in the Facebook tab and wait at least a day.';
+   if(/captcha|verify you.re human|not a robot|verifica que eres humano|no soy un robot/i.test(text))return 'Facebook is showing a captcha. Aurora stopped the task. Solve it yourself in the Facebook tab.';
+   if(/confirm your identity|security check|enter the code|confirma tu identidad|(?:comprobación|control|verificación) de seguridad|(?:introduce|ingresa|escribe) el código/i.test(text))return 'Facebook requested a security check. Aurora stopped the task. Complete it yourself in the Facebook tab.';
+   if(/try again later|vuelve a intentarlo más tarde|inténtalo de nuevo más tarde/i.test(text))return 'Facebook says to try again later. Look at the Facebook tab, wait a while, then resume.';
+  }
+  return null;
+ }
 };})();

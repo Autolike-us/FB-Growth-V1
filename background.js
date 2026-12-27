@@ -1,4 +1,4 @@
-importScripts('selectors.js','engine.js','license-config.js','license.js');
+importScripts('selectors.js','engine.js','guard.js','license-config.js','license.js');
 const base='https://www.facebook.com/';
 let busy=false;
 // Tester build only (tester/tester.js is in the manifest): a panel on facebook.com drives previews, and live tasks are refused everywhere.
@@ -51,9 +51,6 @@ const today=()=>new Date().toDateString();
 const isGroup=job=>['post','shareg'].includes(job.config?.action);
 async function dailyCount(job){const {daily}=await chrome.storage.local.get('daily');if(daily?.day!==today())return 0;const g=daily.groups||0;return isGroup(job)?g:daily.count-g;}
 async function bumpDaily(job){const {daily}=await chrome.storage.local.get('daily'),d=daily?.day===today()?daily:{count:0};await chrome.storage.local.set({daily:{day:today(),count:d.count+1,groups:(d.groups||0)+(isGroup(job)?1:0)}});}
-// After Facebook itself says the account is limited, live tasks stay off for 24 hours (or until the person says they checked).
-const LIMITED=/this account is limited/;
-async function checkHold(){const {fbHold}=await chrome.storage.local.get('fbHold');if(fbHold?.until>Date.now())throw Error('Facebook limited this account, so Aurora keeps live tasks off until '+new Date(fbHold.until).toLocaleString()+'. Preview still works. If you checked Facebook and all is well, press “I checked Facebook” in the studio.');}
 
 // Bring the task tab to the front so a captcha can be solved right away.
 async function focusTab(job){try{await chrome.tabs.update(job.tabId,{active:true});const t=await chrome.tabs.get(job.tabId);await chrome.windows.update(t.windowId,{focused:true,drawAttention:true});}catch{}}
@@ -67,11 +64,11 @@ async function finish(job){
 }
 // Send a step to the task tab; if the content script is missing (extension reloaded, tab opened earlier), attach it once and retry.
 async function sendStep(job,step){
- const msg={action:'step',step,config:job.config,jobId:job.id,seen:job.seen||[]};
+ const msg={action:'step',step,config:step.act?{...job.config,action:step.act,...(step.comment?{comment:step.comment,commentMany:false}:{})}:job.config,jobId:job.id,seen:job.seen||[]};
  try{return await chrome.tabs.sendMessage(job.tabId,msg);}
  catch(err){
   await dlog('warn','Page script not reachable, re-attaching it',String(err?.message||err));
-  try{await chrome.scripting.executeScript({target:{tabId:job.tabId},files:['selectors.js','engine.js','dom.js','comments.js','content.js','groupposts.js']});return await chrome.tabs.sendMessage(job.tabId,msg);}
+  try{await chrome.scripting.executeScript({target:{tabId:job.tabId},files:PAGE_FILES});return await chrome.tabs.sendMessage(job.tabId,msg);}
   catch(err2){throw Error('Facebook content script is unavailable. Refresh the task tab and resume.'+(err2?.message?' ('+String(err2.message).slice(0,120)+')':''));}
  }
 }
@@ -86,7 +83,8 @@ async function tick(){
   if(Date.now()<(job.nextAt||0)){await schedule(job);return;}
   const step=job.queue[0];let tab;try{tab=await chrome.tabs.get(job.tabId);}catch{throw Error('The task tab was closed. Resume to open a new tab.');}
   if(tab.status!=='complete'){job.nextAt=Date.now()+2000;await save(job);await schedule(job);return;}
-  if(/\/(?:login|checkpoint|recover)(?:[/?]|$)/.test(tab.url||''))throw Error('Sign in or complete verification on Facebook, then resume.');
+  if(/\/checkpoint(?:[/?]|$)/.test(tab.url||''))throw Error('Facebook requested a security check. Aurora stopped the task. Complete it yourself in the Facebook tab.');
+  if(/\/(?:login|recover)(?:[/?]|$)/.test(tab.url||''))throw Error('Sign in or complete verification on Facebook, then resume.');
   // A page opened by numeric ID (profile.php?id=…) is often redirected by Facebook to its username. Follow that redirect instead of stopping.
   if(job.navigation?.target===step.url&&job.navigation.attempts>=2&&['account','feed'].includes(step.kind)){const landed=AuroraSelectors.profileURL(tab.url);if(landed&&AuroraSelectors.profileURL(step.url)&&AuroraSelectors.pageKey(landed)!==AuroraSelectors.pageKey(step.url)){await dlog('info','Facebook redirected '+short(step.url)+' to '+short(landed)+'; continuing there');step.url=landed;job.navigation=null;}}
   if(AuroraSelectors.pageKey(tab.url)!==AuroraSelectors.pageKey(step.url)){
@@ -97,7 +95,11 @@ async function tick(){
   }
 
   const action=['account','engage','feed','gpost','mpost','sharepair'].includes(step.kind)&&!job.config.dry;
-  if(action&&job.config.dailyCap&&await dailyCount(job)+(step.kind==='mpost'?(step.gids||[]).length:1)>job.config.dailyCap)throw Error(`Daily cap reached (${job.config.dailyCap} actions today). Resume tomorrow or raise the cap in the studio.`);
+  if(action){
+   // Group posts keep their own limit; everything else also follows slow start.
+   const n=step.kind==='mpost'?(step.gids||[]).length:1,c=isGroup(job)?{cap:job.config.dailyCap}:await AuroraGuard.cap(job.config.dailyCap);
+   if(c.cap&&await dailyCount(job)+n>c.cap)throw Error(isGroup(job)?`Daily cap reached (${c.cap} actions today). Resume tomorrow or raise the cap in the studio.`:AuroraGuard.full(c));
+  }
   job.navigation=null;job.message='Reading Facebook: '+step.kind;await save(job);
   if(action){job.inFlight=true;await save(job);}
   await dlog('info',`Step ${step.kind} ${short(step.url)}${job.config.dry?' [preview]':''}`);
@@ -120,12 +122,20 @@ async function tick(){
   else{job.queue.shift();if(!['posts','grules'].includes(step.kind))closeStep(job,step,r);more=AuroraEngine.expand(job,step,r);job.queue.unshift(...more);}
   let gap=quick();
   if(step.kind==='posts')job.message=`Discovered ${more.length} ${step.kind==='posts'?'posts':'profiles'}. ${r.note||''}`;
-  else{if(r.performed||r.preview){const inc=Math.max(1,Math.min(9,r.count||1));gap=pause(job);job.done=(job.done||0)+inc;if(r.performed){job.counts[job.config.action]=(job.counts[job.config.action]||0)+inc;for(let i=0;i<inc;i++)await bumpDaily(job);}else job.previewed+=inc;}else if(step.kind!=='grules'&&(step.kind!=='feed'||r.key))job.skipped++;job.liked=job.counts.like;job.message=r.message;}
+  else{if(r.performed||r.preview){const inc=Math.max(1,Math.min(9,r.count||1));gap=pause(job);job.done=(job.done||0)+inc;if(r.performed){job.counts[job.config.action]=(job.counts[job.config.action]||0)+inc;for(let i=0;i<inc;i++)await bumpDaily(job);if(!isGroup(job))await AuroraGuard.mark();}else{job.previewed+=inc;AuroraGuard.collect(job,r);}}else if(step.kind!=='grules'&&(step.kind!=='feed'||r.key))job.skipped++;job.liked=job.counts.like;job.message=r.message;}
   await log(job.message,r.url||step.url);await dlog('info','→ '+job.message,/^Skipped|could not confirm/.test(job.message||'')?ctx(r):undefined);
   if(interrupted){job.message=latest.message+' Last result: '+job.message;await save(job);return;}
   if(!job.queue.length||(job.done||0)>=job.config.limit){await finish(job);return;}
   job.nextAt=Date.now()+gap;await save(job);await schedule(job);
- }catch(e){const {job}=await chrome.storage.local.get('job');if(LIMITED.test(e.message))await chrome.storage.local.set({fbHold:{until:Date.now()+864e5,time:Date.now()}});if(job?.status==='running'){job.status='paused';job.message=e.message;job.waitingCaptcha=false;await save(job);await chrome.alarms.clear('step');await log(e.message);if(job.waitingCaptcha)await focusTab(job);await dlog('error','Paused: '+e.message,String(e.stack||'').split('\n').slice(0,4).join('\n'));await notify('Aurora paused — needs you',e.message+(NEEDS_HUMAN.test(e.message)?' Open Aurora to review.':' Press Resume to continue.'),{resume:!NEEDS_HUMAN.test(e.message)});}}
+ }catch(e){
+  const {job}=await chrome.storage.local.get('job'),kind=AuroraGuard.alarm(e.message);if(kind)await AuroraGuard.hold(kind);
+  if(job?.status==='running'){
+   // A captcha, a security check or a restriction ends the task for good; anything else pauses it.
+   job.status=kind?'stopped':'paused';job.message=e.message;await save(job);await chrome.alarms.clear('step');await log(e.message);if(kind){if(!job.config.dry)await draftToPreview();await focusTab(job);}
+   await dlog('error',(kind?'Stopped: ':'Paused: ')+e.message,String(e.stack||'').split('\n').slice(0,4).join('\n'));
+   if(kind)await notify('Aurora stopped to protect your account',e.message+' Live tasks stay off for 24 hours.');
+   else await notify('Aurora paused — needs you',e.message+(NEEDS_HUMAN.test(e.message)?' Open Aurora to review.':' Press Resume to continue.'),{resume:!NEEDS_HUMAN.test(e.message)});
+  }}
  finally{busy=false;}
 }
 chrome.alarms.onAlarm.addListener(a=>{if(a.name==='step')tick();});
@@ -138,12 +148,12 @@ async function taskTab(url,own){
 }
 async function resumeTask(){
  const {job}=await chrome.storage.local.get('job');if(!job)throw Error('Create a task first.');
- if(job.config?.dry===false){await checkHold();const lic=await AuroraLicense.check();if(!lic.allowed)throw Error(lic.message);}
+ if(job.config?.dry===false){await AuroraGuard.check();const lic=await AuroraLicense.check();if(!lic.allowed)throw Error(lic.message);}
  if(busy)throw Error('A step is still finishing. Wait for its result before resuming.');
  if(job.inFlight)throw Error('Interrupted action: check Facebook manually, then stop this task and create a new task for remaining targets.');
  if(job.version!==4)throw Error('Stop the old-version task and create a new task.');if(job.status!=='paused')throw Error('Only paused tasks can resume.');
  try{await chrome.tabs.get(job.tabId);}catch{job.tabId=(await chrome.tabs.create({url:job.queue[0]?.url||base})).id;}
- job.status='running';job.waitingCaptcha=false;job.navigation=null;job.retries=0;job.nextAt=Date.now()+1000;job.message='Resumed.';
+ job.status='running';job.navigation=null;job.retries=0;job.nextAt=Date.now()+1000;job.message='Resumed.';
  await save(job);await schedule(job);await dlog('info','Resumed');return{ok:true,message:job.message};
 }
 // Native input is restricted to the currently running, explicitly configured Facebook reaction.
@@ -188,7 +198,7 @@ async function recordSuccessfulReaction(){
  const step=job.queue[0],key=(r?.result||'browser')+':like:'+AuroraSelectors.pageKey(step.url)+':'+job.config.reaction;
  if(receipts[key]?.status!=='attempted')throw Error('No unconfirmed attempted reaction to record.');
  receipts[key]={...receipts[key],status:'confirmed',review:'manual',time:Date.now()};await chrome.storage.local.set({receipts});
- job.queue.shift();job.done=(job.done||0)+1;job.counts.like=(job.counts.like||0)+1;job.liked=job.counts.like;job.inFlight=false;await bumpDaily(job);
+ job.queue.shift();job.done=(job.done||0)+1;job.counts.like=(job.counts.like||0)+1;job.liked=job.counts.like;job.inFlight=false;await bumpDaily(job);await AuroraGuard.mark();
  job.message='You confirmed the reaction succeeded. It was counted without clicking again. Press Resume for the next target.';await save(job);await log(job.message,step.url);return{ok:true,message:job.message};
 }
 async function allowReactionRetry(){
@@ -210,7 +220,7 @@ async function loadGroups(dash){
   for(let i=0;i<50;i++){const t=await chrome.tabs.get(tab.id);if(t.status==='complete'&&/\/groups\//.test(t.url||''))break;await new Promise(r=>setTimeout(r,500));}
   await new Promise(r=>setTimeout(r,3500));
   const ask=()=>chrome.tabs.sendMessage(tab.id,{action:'listGroups'});let r;
-  try{r=await ask();}catch{try{await chrome.scripting.executeScript({target:{tabId:tab.id},files:['selectors.js','engine.js','dom.js','comments.js','content.js','groupposts.js']});r=await ask();}catch{throw Error('Could not read your groups. Refresh the Facebook tab and try again.');}}
+  try{r=await ask();}catch{try{await chrome.scripting.executeScript({target:{tabId:tab.id},files:PAGE_FILES});r=await ask();}catch{throw Error('Could not read your groups. Refresh the Facebook tab and try again.');}}
   if(!r||r.error)throw Error(r?.error||'Could not read your groups.');
   await dlog('info','Loaded '+r.groups.length+' groups',r.diag);
   if(!r.groups.length)throw Error('No groups were found on the page (it showed '+(r.diag?.groupLinks||0)+' group links). Open facebook.com/groups/joins yourself to check that your groups are listed, then try again. A debug report will show what Aurora saw.');
@@ -230,7 +240,7 @@ async function loadItems(kind,dash){
    for(let i=0;i<50;i++){const t=await chrome.tabs.get(tab.id);if(t.status==='complete'&&t.url?.startsWith(base))break;await new Promise(r=>setTimeout(r,500));}
    await new Promise(r=>setTimeout(r,3500));
    const ask=()=>chrome.tabs.sendMessage(tab.id,{action:'listItems',kind});let r;
-   try{r=await ask();}catch{try{await chrome.scripting.executeScript({target:{tabId:tab.id},files:['selectors.js','engine.js','dom.js','comments.js','content.js','groupposts.js']});r=await ask();}catch{throw Error('Could not read your profile. Refresh the Facebook tab and try again.');}}
+   try{r=await ask();}catch{try{await chrome.scripting.executeScript({target:{tabId:tab.id},files:PAGE_FILES});r=await ask();}catch{throw Error('Could not read your profile. Refresh the Facebook tab and try again.');}}
    if(r?.error)throw Error(r.error);last=r;
    if(r?.items?.length){found=r;break;}
   }
@@ -242,7 +252,7 @@ async function loadItems(kind,dash){
  finally{try{if(dash?.id){await chrome.tabs.update(dash.id,{active:true});await chrome.windows.update(dash.windowId,{focused:true});}}catch{}}
 }
 // Opens a page in the Facebook tab, waits for it and asks the page script something (attaching the script once if it is missing).
-const PAGE_FILES=['selectors.js','engine.js','dom.js','comments.js','content.js','groupposts.js'];
+const PAGE_FILES=['words.js','selectors.js','engine.js','dom.js','comments.js','content.js','groupposts.js'];
 async function askPage(url,msg,own){
  const tab=await taskTab(url,own);
  for(let i=0;i<50;i++){await new Promise(r=>setTimeout(r,500));const t=await chrome.tabs.get(tab.id);if(t.status==='complete'&&t.url?.startsWith(base))break;}
@@ -289,7 +299,7 @@ chrome.runtime.onMessage.addListener((m,s,respond)=>{
   if(m.action==='gpProgress'){const key=m.key==='gpItemsLoad'?'gpItemsLoad':'gpLoad';const cur=(await chrome.storage.local.get(key))[key];if(cur?.state==='running')await chrome.storage.local.set({[key]:{...cur,n:Number(m.n)||0,time:Date.now()}});return{ok:true};}
   if(m.action==='health'){await pageFree();healthCheck(s.tab);return{ok:true,started:true};}
   if(m.action==='readItems'){await pageFree();const urls=[...new Set((m.urls||[]).map(u=>AuroraSelectors.postURL(u)).filter(Boolean))].slice(0,20);if(!urls.length)throw Error('Load or paste some reels or posts first.');readItems(urls,s.tab);return{ok:true,started:true};}
-  if(m.action==='clearHold'){await chrome.storage.local.remove('fbHold');await dlog('warn','You said you checked Facebook: live tasks are allowed again');return{ok:true,message:'Live tasks are allowed again. Go slowly.'};}
+  if(m.action==='clearHold'){await chrome.storage.local.remove(AuroraGuard.site.hold);await dlog('warn','You said you checked Facebook: live tasks are allowed again');return{ok:true,message:'Live tasks are allowed again. Go slowly.'};}
   if(m.action==='listItems'){
    const {job}=await chrome.storage.local.get('job');if(['running','paused'].includes(job?.status))throw Error('Stop or finish the current task first: loading your reels and posts uses the Facebook tab.');
    if(busy)throw Error('A step is finishing. Try again shortly.');
@@ -303,12 +313,16 @@ chrome.runtime.onMessage.addListener((m,s,respond)=>{
   if(m.action==='recordSuccessfulReaction')return recordSuccessfulReaction();
   if(m.action==='allowReactionRetry')return allowReactionRetry();
   if(m.action==='save'){await chrome.storage.local.set({config:m.config});return{ok:true};}
-  if(m.action==='start'){
-   if(TESTER&&m.config?.dry===false)throw Error(LIVE_OFF);
-   if(m.config?.dry===false){await checkHold();const lic=await AuroraLicense.check();if(!lic.allowed)throw Error(lic.message);}
+  if(m.action==='start'||m.action==='approve'){
+   const live=m.action==='approve'||m.config?.dry===false;
+   if(TESTER&&live)throw Error(LIVE_OFF);
+   if(live){await AuroraGuard.check();const lic=await AuroraLicense.check();if(!lic.allowed)throw Error(lic.message);}
    if(busy)throw Error('A step is finishing. Try again shortly.');const old=(await chrome.storage.local.get('job')).job;if(['running','paused'].includes(old?.status))throw Error('Stop the current task first.');
-   const config=AuroraEngine.config(m.config),queue=AuroraEngine.initial(config);if(!config.dry&&config.action==='like'&&config.reaction!=='Like'&&!await chrome.permissions.contains({permissions:['debugger']}))throw Error('Allow native mouse input in the studio to run this reaction.');if(!queue.length)throw Error('All targets are excluded.');
-   await chrome.storage.local.set({config:m.config});const tab=await taskTab(queue[0].url,TESTER&&s.tab?.url?.startsWith(base)?s.tab.id:null);
+   let config,queue;
+   if(m.action==='approve'){if(old?.id!==m.jobId)throw Error('This list is from an older preview. Run the preview again.');({config,queue}=AuroraGuard.approve(old,m.picks));}
+   else{config=AuroraEngine.config(m.config);queue=AuroraEngine.initial(config);}
+   if(!config.dry&&config.action==='like'&&config.reaction!=='Like'&&!await chrome.permissions.contains({permissions:['debugger']}))throw Error('Allow native mouse input in the studio to run this reaction.');if(!queue.length)throw Error('All targets are excluded.');
+   if(m.action==='start')await chrome.storage.local.set({config:m.config});const tab=await taskTab(queue[0].url,TESTER&&s.tab?.url?.startsWith(base)?s.tab.id:null);
    const job={version:4,id:crypto.randomUUID(),config,queue,total:queue.length,finished:[],tabId:tab.id,status:'running',startedAt:Date.now(),counts:{like:0,follow:0,unfollow:0,comment:0,friend:0,join:0,share:0,post:0,shareg:0},done:0,liked:0,previewed:0,skipped:0,seen:[],seenUsers:[],nextAt:Date.now()+2000,message:`${config.dry?'Preview':'Live'} ${config.action} task started. Waiting for Facebook.`};
    await save(job);await log(job.message);await dlog('info',job.message,{action:config.action,reaction:config.reaction,mode:config.mode,target:String(config.target||'').slice(0,200),limit:config.limit,perUser:config.perUser,scanLimit:config.scanLimit,delay:config.delay,dailyCap:config.dailyCap,preview:config.dry,steps:queue.length});await schedule(job);return{ok:true,message:job.message};
   }
