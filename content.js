@@ -196,11 +196,14 @@ async function feedRun(s,c,id,seen){
   const ad=box=>{if(c.mode!=='home'||!D.isAd(box))return null;const what=D.postInfo(box)||'this post',k='ad:'+what;feedIgnored.add(key);return seen.has(k)||feedIgnored.has(k)?{again:true}:(feedIgnored.add(k),{key:k,url:s.url,message:'Skipped: '+what+' is an ad.'});};
   const before=ad(o.box);if(before){if(before.again)continue;return before;}
   o.row.scrollIntoView({block:'center',behavior:'instant'});await wait(600);
+  if(c.mode==='home'){const now=find();if(now)await D.unveil(now.box);}
   const cur=find();if(!cur){feedIgnored.add(key);T('A post was redrawn while scrolling; looking again',key);continue;}
   const url=[...cur.box.querySelectorAll('a[href]')].map(a=>S.postURL(a.href)).find(Boolean)||s.url;
   const author=D.author(cur.box);
   if(author&&AuroraEngine.excluded(author,'',c))return{key,url,message:'Skipped: excluded post author.'};
   const after=ad(cur.box);if(after){if(after.again)continue;return after;}
+  // In the home feed a post that still shows no address of its own may be an ad whose label Facebook hides. Better to leave it out.
+  if(c.mode==='home'){T('Header',D.headerShape(cur.box));if(S.pageKey(url)===S.pageKey(s.url)){feedIgnored.add(key);const what=D.postInfo(cur.box)||'a post',k='nolink:'+what;if(seen.has(k)||feedIgnored.has(k))continue;feedIgnored.add(k);return{key:k,url:s.url,message:'Skipped: '+what+' has no direct link, so it may be an ad.'};}}
   const who=D.actor()||'browser',pk=S.pageKey(url)===S.pageKey(s.url)?key:S.pageKey(url);
   T('Feed post',key);const info=D.postInfo(cur.box);
   let r;
@@ -218,7 +221,7 @@ async function feedRun(s,c,id,seen){
     const b=D.reactionButton(find()?.row);if(b&&D.reacted(b)===true)return{key,url,performed:true,message:'Reacted to post (could not confirm it is '+c.reaction+'; check Facebook).'};return{key,url,message:'Skipped: reaction click was sent but could not be confirmed. Check this post on Facebook.'};}
    throw e;
   }finally{if(c.action!=='like')await closeDialogs(id,s);}
-  return{...listed(named(r,info),c.action,S.pageKey(url)===S.pageKey(s.url)?'':url,info),key,url};
+  const out=listed(named(r,info),c.action,S.pageKey(url)===S.pageKey(s.url)?'':url,info);if(out.preview&&!out.items?.[0]?.url)out.message+=' (no direct link)';if(c.mode==='home')out.shape=D.headerShape(find()?.box||cur.box);return{...out,key,url};
  }
  return{end:true,message:'Stopped after scrolling 80 times without finishing this feed.'};
 }

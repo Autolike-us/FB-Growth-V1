@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.6.1 — Hidden ads
+- Home feed: Aurora moves the mouse over a post's date, without clicking, so Facebook shows where it leads. An ad gives itself away there and is skipped.
+- A home feed post that still has no direct link is skipped, because it may be an ad.
+- Elsewhere a preview line says so when a post has no direct link.
+
 ## 1.6.0 — Safer to go live
 - **Approve before going live.** After a preview, untick what you do not want, change a comment if needed, and press "Do these". Only those lines are done.
 - **Slow start**, on by default: 10 live actions a day in week 1, then 15, 20 and 25. Group posts and shares keep their own daily limit.

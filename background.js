@@ -123,7 +123,7 @@ async function tick(){
   let gap=quick();
   if(step.kind==='posts')job.message=`Discovered ${more.length} ${step.kind==='posts'?'posts':'profiles'}. ${r.note||''}`;
   else{if(r.performed||r.preview){const inc=Math.max(1,Math.min(9,r.count||1));gap=pause(job);job.done=(job.done||0)+inc;if(r.performed){job.counts[job.config.action]=(job.counts[job.config.action]||0)+inc;for(let i=0;i<inc;i++)await bumpDaily(job);if(!isGroup(job))await AuroraGuard.mark();}else{job.previewed+=inc;AuroraGuard.collect(job,r);}}else if(step.kind!=='grules'&&(step.kind!=='feed'||r.key))job.skipped++;job.liked=job.counts.like;job.message=r.message;}
-  await log(job.message,r.url||step.url);await dlog('info','→ '+job.message,/^Skipped|could not confirm/.test(job.message||'')?ctx(r):undefined);
+  await log(job.message,r.url||step.url);await dlog('info','→ '+job.message,/^Skipped|could not confirm/.test(job.message||'')?ctx(r):r.shape?'header: '+r.shape:undefined);
   if(interrupted){job.message=latest.message+' Last result: '+job.message;await save(job);return;}
   if(!job.queue.length||(job.done||0)>=job.config.limit){await finish(job);return;}
   job.nextAt=Date.now()+gap;await save(job);await schedule(job);

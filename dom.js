@@ -112,10 +112,25 @@ const D=globalThis.AuroraDOM={
    if(e.localName==='use'){const id=(e.getAttribute('href')||e.getAttribute('xlink:href')||'').replace(/^#/,'');if(id&&AD.test(clean(document.getElementById(id)?.textContent)))return true;continue;}
    const named=[e.getAttribute('aria-label'),...(e.getAttribute('aria-labelledby')||'').split(/\s+/).filter(Boolean).map(id=>document.getElementById(id)?.textContent)];
    if([e.innerText,...named].some(t=>AD.test(clean(t))))return true;
-   if(e.localName==='a'&&e.childElementCount&&e.textContent.length<120&&AD.test(clean(drawn(e))))return true;
+   if(e.childElementCount&&e.textContent.length<200&&AD.test(clean(drawn(e))))return true;
   }
   return false;
  },
+ // The small links in a post's header (its date, or the word "Ad"). Facebook fills in where they really lead only when the mouse passes over them. Links to people and groups are left alone.
+ headerLinks(box){
+  const top=box.getBoundingClientRect().top;
+  return [...box.querySelectorAll('a')].filter(e=>{const href=e.getAttribute('href')||'';return this.visible(e)&&e.getBoundingClientRect().top-top<=200&&!e.closest('h2,h3,h4,[data-ad-preview="message"],[data-ad-comet-preview="message"],[aria-label*="Comment by" i],[aria-label^="Comentario de" i]')&&!e.querySelector('img,image,video')&&!/\/(?:user|stories|hashtag)\//.test(href)&&!S.groupURL(e.href)&&!(S.profileURL(e.href)&&!S.postURL(e.href)&&!/__cft__|#/.test(href));}).slice(0,4);
+ },
+ // Moves the mouse over those links, without clicking, so that the true address appears.
+ async unveil(box){
+  const todo=this.headerLinks(box).filter(e=>!S.postURL(e.href)&&!/\/ads\/about/.test(e.href));
+  // Sent to the link itself, so it also works when something lies over it.
+  for(const e of todo){const r=e.getBoundingClientRect(),at={bubbles:true,view:window,clientX:r.left+r.width/2,clientY:r.top+r.height/2,relatedTarget:document.body};for(const n of ['pointerover','pointerenter'])e.dispatchEvent(new PointerEvent(n,{...at,pointerType:'mouse',pointerId:1,isPrimary:true}));for(const n of ['mouseover','mouseenter','mousemove'])e.dispatchEvent(new MouseEvent(n,at));e.dispatchEvent(new FocusEvent('focusin',{bubbles:true}));}
+  if(todo.length)await new Promise(r=>setTimeout(r,500));
+  for(const e of todo){if(e.isConnected)this.unhover(e);e.dispatchEvent(new FocusEvent('focusout',{bubbles:true}));}
+ },
+ // For the debug log: what the header links look like, without names or full addresses.
+ headerShape(box){return this.headerLinks(box).map(e=>(S.postURL(e.href)?'post link':/\/ads\/about/.test(e.href)?'ad link':'other link')+' “'+String(e.innerText||e.getAttribute('aria-label')||'').replace(/\s+/g,' ').trim().slice(0,20)+'”'+(e.hasAttribute('aria-labelledby')?' labelledby':'')+(e.querySelector('svg use')?' drawn':'')).join(', ')||'no header links';},
  rowKey(o){
   if(this.keys?.has(o.row))return this.keys.get(o.row);
   const link=[...o.box.querySelectorAll('a[href]')].filter(l=>!l.closest('[aria-label*="Comment by" i],[aria-label^="Comentario de" i],[aria-label^="Respuesta de" i],[data-testid*="comment" i]')).map(l=>S.postURL(l.href)).find(Boolean);
