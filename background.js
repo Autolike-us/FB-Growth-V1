@@ -250,7 +250,7 @@ async function loadItems(kind,dash){
    if(r?.items?.length){found=r;break;}
   }
   await dlog('info','Loaded '+(found?.items.length||0)+' '+kind+'s',last?.diag);
-  if(!found&&kind==='post'&&last?.diag?.reels)throw Error('Your profile shows no posts of your own except reels ('+last.diag.reels+' seen). Choose them under “My reels”, or paste a link.');
+  if(!found&&kind==='post'&&last?.diag?.reels)throw Error((last.diag.end?'Your profile shows no posts of your own except reels ('+last.diag.reels+' seen).':'No other posts were found among your newest '+last.diag.reels+' reels. Older posts were not looked at.')+' Choose reels under “My reels”, or paste a link.');
   if(!found)throw Error('No '+(kind==='reel'?'reels':'posts')+' were found on your profile (the page showed '+(last?.diag?.postLinks||0)+' post links). Open your profile yourself to check, or paste the links instead.');
   await put({state:'done',n:found.items.length,reels:kind==='post'?last?.diag?.reels||0:0,items:found.items,time:Date.now()});
  }catch(e){await dlog('error','Loading '+kind+'s failed: '+e.message);await put({state:'error',error:e.message,time:Date.now()});}
@@ -290,10 +290,10 @@ async function ownPages(m,dash){
   if(kind==='replies'||kind==='report'){
    const page=m.page?AuroraSelectors.profileURL(/^https?:/i.test(m.page)?m.page:'https://www.facebook.com/'+m.page.replace(/^@/,'').replace(/^(?:www\.)?facebook\.com\//i,'')):null;if(m.page&&!page)throw Error('That is not a link to a Facebook Page.');
    const me=page?await ask(page,'page'):await ask(base+'me/','me'),home=me.url||page;if(!page&&home)await chrome.storage.local.set({myself:me});if(!home)throw Error('Your profile did not open.');
-   const mine=r=>r.by?AuroraSelectors.pageKey(r.by)===AuroraSelectors.pageKey(home)||r.who===me.name:!r.who||r.who===me.name,want=kind==='report'?count(12,40):count(5,15);
+   const mine=r=>r.by?AuroraSelectors.pageKey(r.by)===AuroraSelectors.pageKey(home)||r.who===me.name:!r.who||r.who===me.name,want=kind==='report'?count(30,40):count(5,15);
    const r=await cards(home,{max:want+8},n=>'Reading your posts: '+n+'…');if(r.elsewhere)throw Error('Facebook opened another page than your profile.');
    const posts=r.rows.filter(x=>x.url&&mine(x)).slice(0,want);if(!posts.length)throw Error('No posts of your own were found on '+(me.name||'your profile')+'.');
-   if(kind==='report'){await chrome.storage.local.set({report:{time:Date.now(),me:me.name||'Your profile',rows:posts.map(({url,text,time,likes,comments,shares})=>({url,text:F.cut(text,120),time,likes,comments,shares}))}});const blind=posts.filter(x=>x.likes==null).length,text=s1(posts.length,'post')+' read.'+(blind?` ${blind} showed no reactions.`:'');await put({state:'done',text});await dlog('info','Best posts: '+text);return;}
+   if(kind==='report'){await chrome.storage.local.set({report:{time:Date.now(),me:me.name||'Your profile',rows:posts.map(({url,text,time,likes,comments,shares})=>({url,text:F.cut(text,120),time,likes,comments,shares}))}});const blind=posts.filter(x=>x.likes==null).length,text=s1(posts.length,'post')+' read.'+(blind?` ${blind} had reactions that could not be read.`:'');await put({state:'done',text});await dlog('info','Best posts: '+text);return;}
    const talk=posts.filter(x=>x.comments>0);let fresh=0,unread=0;
    for(const [i,v] of talk.entries()){
     await put({state:'running',text:`Comments of post ${i+1} of ${talk.length}…`});await rest(1500,3500);

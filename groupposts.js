@@ -442,10 +442,14 @@ async function listItems(kind,onProgress){
    map.set(key,{url:pu,photo:/\/photo/.test(pu),kind,title:title||(isReel?'Reel '+(map.size+1):'Post '+(map.size+1)),thumb:String(img?.src||'').slice(0,500)});}};
  const wake=async()=>{const w=await wakeLinks(asked,shapes);cards=Math.max(cards,w.cards);woken+=w.woken;};
  const scroller=()=>[document.scrollingElement,...document.querySelectorAll('[role="main"],div')].find(e=>e&&e.scrollHeight>e.clientHeight+200&&/auto|scroll|visible/.test(getComputedStyle(e).overflowY)&&e.clientHeight>300)||document.scrollingElement;
- for(let i=0;i<30&&stale<4&&map.size<60;i++){const before=map.size;if(kind==='post')await wake();read();stale=map.size===before?stale+1:0;try{onProgress&&onProgress(map.size);}catch{}scroller().scrollBy(0,Math.max(700,innerHeight));window.scrollBy(0,Math.max(700,innerHeight));await sleep(900);}
+ // Goes on to the end of the profile: many reels can come before the first post. Stops when the page no longer moves or grows, after about a minute, or when enough was found.
+ let still=0,spot='',end=false;const until=Date.now()+75000;
+ while(Date.now()<until&&map.size<60&&!(map.size&&stale>=10)){const before=map.size;if(kind==='post')await wake();read();stale=map.size===before?stale+1:0;try{onProgress&&onProgress(map.size);}catch{}
+  const s=scroller();s.scrollBy(0,Math.max(700,innerHeight));window.scrollBy(0,Math.max(700,innerHeight));await sleep(900);
+  const now=[s.scrollTop,scrollY,s.scrollHeight,document.scrollingElement.scrollHeight].map(Math.round).join();still=now===spot?still+1:0;spot=now;if(still>=5){end=true;break;}}
  read();
  const links=[...document.querySelectorAll('a[href]')].filter(a=>S.postURL(a.href));
- return{items:[...map.values()].map(({photo,...i})=>i).slice(0,60),diag:{postLinks:links.length,path:location.pathname,...(kind==='post'?{cards,woken,byOthers:others.size,reels:asReel.size,linkShapes:[...shapes].slice(0,12)}:{})}};
+ return{items:[...map.values()].map(({photo,...i})=>i).slice(0,60),diag:{end,postLinks:links.length,path:location.pathname,...(kind==='post'?{cards,woken,byOthers:others.size,reels:asReel.size,linkShapes:[...shapes].slice(0,12)}:{})}};
 }
 chrome.runtime.onMessage.addListener((m,s,reply)=>{
  if(m.action!=='listItems'||s.id!==chrome.runtime.id||s.tab)return;

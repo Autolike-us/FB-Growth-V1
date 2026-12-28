@@ -9,6 +9,8 @@ globalThis.AuroraFacts={
  before(text,words){const m=String(text||'').match(new RegExp('(?<![\\d.,])'+this.NUM+'\\s+(?:de\\s+)?(?:'+words+')(?![\\p{L}])','iu'));return m?this.count(m[1]):null;},
  // Never cuts a letter in half: decorated letters and emoji take two places.
  cut:(t,n)=>String(t||'').slice(0,n).replace(/[\uD800-\uDBFF]$/,''),
+ // The day on this computer's clock, as 2026-12-27.
+ day(t){const d=new Date(t),p=n=>String(n).padStart(2,'0');return d.getFullYear()+'-'+p(d.getMonth()+1)+'-'+p(d.getDate());},
  plain:t=>String(t||'').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/\s+/g,' ').trim(),
  words:t=>[...new Set(String(t||'').split(/[,\n]+/).map(x=>x.trim()).filter(Boolean))].slice(0,40),
  // "price" also finds "prices"; accents and capitals do not matter.
@@ -45,6 +47,13 @@ globalThis.AuroraFacts={
   const get=re=>{for(const t of texts){const m=t.match(re);if(m){const n=this.count(m[1]);if(n!=null)return n;}}return null;},N='([\\d.,]+ ?(?:K|M|mil|mill\\.?)?)';
   let likes=get(new RegExp('^(?:All reactions|Todas las reacciones): ?'+N,'i'));
   if(likes==null){const each=new Map();for(const t of texts){const m=t.match(new RegExp('^(Like|Love|Care|Haha|Wow|Sad|Angry|Me gusta|Me encanta|Me importa|Me divierte|Me asombra|Me sorprende|Me entristece|Me enoja|Me enfada): '+N+' (?:people|person|personas?)','i'));if(m)each.set(m[1].toLowerCase(),this.count(m[2]));}if(each.size)likes=[...each.values()].reduce((a,b)=>a+b,0);}
+  // "Ana, Bob and 3 others"
+  if(likes==null)for(const t of texts){const m=t.match(new RegExp('^(.{2,90}?) (?:and|y) '+N+' (?:others?|(?:personas? )?más)$','i'));if(m){likes=m[1].split(',').length+this.count(m[2]);break;}}
+  // A bare number between the Like and the Comment button.
+  const like=D.looseLike(box);
+  if(likes==null&&like)for(let p=like,k=0;p&&p!==box&&k<5&&likes==null;p=p.parentElement,k++){if([...p.querySelectorAll('[aria-label],[role="button"]')].some(e=>!like.contains(e)&&/^(?:Comment|Leave a comment)/i.test(D.text(e))))break;const m=String(p.innerText||'').replace(/\s+/g,' ').trim().match(new RegExp('^(?:Like |Me gusta )?'+N+'$','i'));if(m)likes=this.count(m[1]);}
+  // No sign of reactions next to a Like button that is there: Facebook leaves out a zero.
+  if(likes==null&&like&&!texts.some(t=>/reactions?:|reacciones|see who reacted|quién reaccionó|^(?:like|love|care|haha|wow|sad|angry|me gusta|me encanta|me importa|me divierte|me asombra|me entristece|me enoja): /i.test(t)))likes=0;
   return {likes,comments:get(new RegExp('^'+N+' (?:comments?|comentarios?)$','i'))??get(new RegExp(', '+N+' (?:comments?|comentarios?)$','i'))??0,shares:get(new RegExp('^'+N+' (?:shares?|veces compartido|compartidos?)$','i'))??get(new RegExp(', '+N+' (?:shares?|veces compartido)$','i'))??0};
  }
 };

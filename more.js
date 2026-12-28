@@ -48,13 +48,13 @@ function picker(id,max){const box=el('div','pick'),note=el('p','hint');box.id=id
    row.append(approve(t,v.link||v.url),link(v.link||v.url,'Open comment'),done);r.append(h,el('p',null,'“'+v.text+'”'),t,row);return r;}):[el('p','hint',only.checked?'No open leads.':'No open comments.')]));
  };
  words.onchange=async()=>{await set({leadWords:words.value.trim()||DEF});paint();};only.onchange=paint;
- save.onclick=()=>csv('aurora-facebook-leads.csv',['found on','name','comment','post','link','answered'],rows.map(v=>[new Date(v.t).toISOString().slice(0,10),v.who,v.text,v.post,v.link||v.url,v.done?'yes':'no']));
+ save.onclick=()=>csv('aurora-facebook-leads.csv',['found on','name','comment','post','link','answered'],rows.map(v=>[AuroraFacts.day(v.t),v.who,v.text,v.post,v.link||v.url,v.done?'yes':'no']));
  chrome.storage.onChanged.addListener((c,a)=>{if(a==='local'&&(c.inbox||c.myAnswers))paint();});paint();
 }
 
 // ---- Customer finder ----
 {
- const box=page('finder','🔎 \u00a0 Customer finder','Customer finder'),go=button('finderGo','Look in these groups','primary'),bar=el('div','mbar'),list=el('div'),pk=picker('finderGroups',10),save=button('finderCsv','Download CSV'),[w,words]=field('finderWords','Words of somebody who is looking','text','looking for, recommend, who sells, where can I find, anyone know, need a, busco, recomienda, quién vende, dónde consigo, alguien sabe, necesito'),[w2,also]=field('finderAlso','And one of my products (optional)','text','');also.placeholder='cake, cupcakes, pastel';list.id='finderList';words.style.minWidth=also.style.minWidth='320px';bar.append(w,w2);const bar2=el('div','mbar');bar2.append(go,save);const [p,stop]=progress('finder',go);p.id='finderNote';const edited=new Map();
+ const box=page('finder','🔎 \u00a0 Customer finder','Customer finder'),go=button('finderGo','Look in these groups','primary'),bar=el('div','mbar'),list=el('div'),pk=picker('finderGroups',10),save=button('finderCsv','Download CSV'),[w,words]=field('finderWords','Words of somebody who is looking','text','looking for, recommend, who sells, where can I find, anyone, need a, busco, necesito, alguien, algún, alguna, recomienda, recomiendan, quién vende, quién hace, dónde consigo, dónde compro'),[w2,also]=field('finderAlso','And one of my products (optional)','text','');also.placeholder='cake, cupcakes, pastel';list.id='finderList';words.style.minWidth=also.style.minWidth='320px';bar.append(w,w2);const bar2=el('div','mbar');bar2.append(go,save);const [p,stop]=progress('finder',go);p.id='finderNote';const edited=new Map();
  box.append(el('p','hint','Reads the 20 newest posts of up to 10 of your groups and shows the people who ask for something you offer. You answer them yourself: Aurora sends nothing. Read the rules of a group before you offer something there.'),bar,pk.box,pk.note,bar2,p,stop,list);
  go.onclick=async()=>{await set({finder:{words:words.value,also:also.value}});run('finder',{groups:pk.chosen(),words:words.value,also:also.value,count:20});};get('finder').then(({finder:f})=>{if(f){words.value=f.words||words.value;also.value=f.also||'';}});let rows=[];
  const paint=async()=>{
@@ -64,7 +64,7 @@ function picker(id,max){const box=el('div','pick'),note=el('p','hint');box.id=id
    h.append(el('b',null,v.who||'Somebody'),' in '+v.group+' · '+(v.time?day(v.time):'date not shown')+(v.direct?'':' · no direct link, opens the group'));done.onclick=async()=>{const {leads={}}=await get('leads');if(leads[v.id]){leads[v.id].done=Date.now();await set({leads});}};
    row.append(approve(t,v.url),link(v.url,'Open post'),done);r.append(h,el('p',null,'“'+v.text+'”'),t,row);return r;}):[el('p','hint','No open requests.')]));
  };
- save.onclick=()=>csv('aurora-facebook-requests.csv',['date','name','group','post','link'],rows.map(v=>[v.time?new Date(v.time).toISOString().slice(0,10):'',v.who,v.group,v.text,v.url]));
+ save.onclick=()=>csv('aurora-facebook-requests.csv',['date','name','group','post','link'],rows.map(v=>[v.time?AuroraFacts.day(v.time):'',v.who,v.group,v.text,v.url]));
  chrome.storage.onChanged.addListener((c,a)=>{if(a==='local'&&(c.leads||c.myAnswers||c.neverList))paint();});paint();
 }
 
@@ -82,19 +82,19 @@ function picker(id,max){const box=el('div','pick'),note=el('p','hint');box.id=id
    if(why.length)bad.push([link('https://www.facebook.com/groups/'+id+'/',name),why.join(' · ')]);}
   clean.replaceChildren(bad.length?table(['Group','Why'],bad):el('p','hint','No such group so far.'));
  };
- save.onclick=()=>csv('aurora-facebook-group-posts.csv',['group','status','date','post','link','reactions','comments'],rows.map(r=>[r.group,r.state==='missing'?'not found':r.state==='pending'?'waiting':r.state,r.time?new Date(r.time).toISOString().slice(0,10):'',r.text,r.url,r.likes??'',r.comments??'']));
+ save.onclick=()=>csv('aurora-facebook-group-posts.csv',['group','status','date','post','link','reactions','comments'],rows.map(r=>[r.group,r.state==='missing'?'not found':r.state==='pending'?'waiting':r.state,r.time?AuroraFacts.day(r.time):'',r.text,r.url,r.likes??'',r.comments??'']));
  chrome.storage.onChanged.addListener((c,a)=>{if(a==='local'&&(c.groupStatus||c.gpFlags||c.groupNotes||c.gpGroups))paint();});paint();
 }
 
 // ---- My posts ----
 {
- const box=page('myposts','📈 \u00a0 My posts','My best posts'),go=button('reportGo','Read my posts','primary'),save=button('reportCsv','Download CSV'),sort=el('select'),bar=el('div','mbar'),w=el('div'),[w2,count]=field('reportCount','My newest posts','number',12),[w3,pg]=field('reportPage','My Page (empty = my own profile)','text',''),out=el('div');out.id='reportOut';sort.id='reportSort';count.min=1;count.max=40;pg.placeholder='facebook.com/MyPage';
+ const box=page('myposts','📈 \u00a0 My posts','My best posts'),go=button('reportGo','Read my posts','primary'),save=button('reportCsv','Download CSV'),sort=el('select'),bar=el('div','mbar'),w=el('div'),[w2,count]=field('reportCount','My newest posts','number',30),[w3,pg]=field('reportPage','My Page (empty = my own profile)','text',''),out=el('div');out.id='reportOut';sort.id='reportSort';count.min=1;count.max=40;pg.placeholder='facebook.com/MyPage';
  for(const [v,t] of [['all','Most reactions, comments and shares'],['likes','Most reactions'],['comments','Most comments'],['shares','Most shares'],['time','Newest']]){const o=el('option',null,t);o.value=v;sort.append(o);}const lab=el('label',null,'Order');lab.htmlFor=sort.id;w.append(lab,sort);bar.append(w3,w2,w,go,save);const [p,stop]=progress('report',go);p.id='reportNote';
- box.append(el('p','hint','Scrolls down your own profile or Page and reads the numbers under your newest posts (up to 40). Nothing is changed.'),bar,p,stop,out);go.onclick=()=>run('report',{count:Number(count.value)||12,page:pg.value.trim()});
+ box.append(el('p','hint','Scrolls down your own profile or Page and reads the numbers under your newest posts (up to 40). Nothing is changed.'),bar,p,stop,out);go.onclick=()=>run('report',{count:Number(count.value)||30,page:pg.value.trim()});
  const all=r=>(r.likes||0)+(r.comments||0)+(r.shares||0);let rows=[];
  const paint=async()=>{const {report}=await get('report');save.disabled=!report?.rows?.length;if(!report){out.replaceChildren();return;}const v=r=>sort.value==='all'?all(r):r[sort.value];rows=[...report.rows].sort((a,b)=>(v(b)??-1)-(v(a)??-1));const seen=report.rows.map(all).sort((a,b)=>a-b),mid=seen.length?seen[Math.floor(seen.length/2)]:null;
   out.replaceChildren(el('p','hint',report.me+' · read '+new Date(report.time).toLocaleString()+(mid!=null?' · a normal post of yours gets about '+n(mid)+' reactions, comments and shares':'')),table(['#','Post','Date','Reactions','Comments','Shares'],rows.map((r,i)=>[i+1,link(r.url,r.text||'Open post'),day(r.time),n(r.likes),n(r.comments),n(r.shares)]),[3,4,5]));};
- sort.onchange=paint;save.onclick=()=>csv('aurora-facebook-posts.csv',['date','post','link','reactions','comments','shares'],rows.map(r=>[r.time?new Date(r.time).toISOString().slice(0,10):'',r.text,r.url,r.likes??'',r.comments??'',r.shares??'']));
+ sort.onchange=paint;save.onclick=()=>csv('aurora-facebook-posts.csv',['date','post','link','reactions','comments','shares'],rows.map(r=>[r.time?AuroraFacts.day(r.time):'',r.text,r.url,r.likes??'',r.comments??'',r.shares??'']));
  chrome.storage.onChanged.addListener((c,a)=>{if(a==='local'&&c.report)paint();});paint();
 }
 

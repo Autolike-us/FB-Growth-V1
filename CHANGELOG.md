@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.7.2 — Looks further down
+- Load my posts goes on to the end of your profile (up to about a minute), also when many reels come first.
+- My best posts reads your 30 newest posts, and shows 0 when a post has no reactions.
+- Dates follow your computer's clock.
+- Customer finder: more Spanish words, such as “alguien”, “algún” and “dónde consigo”.
+
 ## 1.7.1 — Reads real profiles
 - Reply helper, My posts and Load my posts work with a profile that has no username or whose name heading is empty.
 - The Customer finder also works when your profile cannot be read.
