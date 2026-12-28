@@ -1,5 +1,8 @@
 # Changelog
 
+## 1.7.5 — License check
+- When the server refuses a key, the studio shows the reason and stops. Before, it asked again and again until the server answered “Too many attempts”.
+
 ## 1.7.4 — Clean titles
 - Load my posts no longer shows Facebook's “See more” at the end of a title.
 
