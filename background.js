@@ -121,6 +121,8 @@ async function tick(){
    if(r.key)(job.seen??=[]).push(r.key);if(r.alias&&r.alias!==r.key)job.seen.push(r.alias);if(r.key)step.examined=(step.examined||0)+1;if(r.performed||r.preview)step.count=(step.count||0)+1;
    // Pages and groups show new posts first: several old ones in a row mean that the rest is older.
    if(r.key)step.old=r.old?(step.old||0)+1:0;if((step.old||0)>=6&&!['home','hashtag'].includes(job.config.mode))r.end=true;
+   // Dates that cannot be read say nothing about the next post: do not scroll on for weeks.
+   if(r.nodate){step.undated=(step.undated||0)+1;if(step.undated>=5){r.end=true;r.message+=' Stopped here: 5 dates could not be read.';}}else if(r.old||r.performed||r.preview)step.undated=0;
    if(r.end||(step.count||0)>=job.config.perUser||(step.examined||0)>=job.config.perUser*10+20){job.queue.shift();closeStep(job,step,r);}}
   else{job.queue.shift();if(!['posts','grules'].includes(step.kind))closeStep(job,step,r);more=AuroraEngine.expand(job,step,r);job.queue.unshift(...more);}
   let gap=quick();
@@ -250,7 +252,7 @@ async function loadItems(kind,dash){
   await dlog('info','Loaded '+(found?.items.length||0)+' '+kind+'s',last?.diag);
   if(!found&&kind==='post'&&last?.diag?.reels)throw Error('Your profile shows no posts of your own except reels ('+last.diag.reels+' seen). Choose them under “My reels”, or paste a link.');
   if(!found)throw Error('No '+(kind==='reel'?'reels':'posts')+' were found on your profile (the page showed '+(last?.diag?.postLinks||0)+' post links). Open your profile yourself to check, or paste the links instead.');
-  await put({state:'done',n:found.items.length,items:found.items,time:Date.now()});
+  await put({state:'done',n:found.items.length,reels:kind==='post'?last?.diag?.reels||0:0,items:found.items,time:Date.now()});
  }catch(e){await dlog('error','Loading '+kind+'s failed: '+e.message);await put({state:'error',error:e.message,time:Date.now()});}
  finally{try{if(dash?.id){await chrome.tabs.update(dash.id,{active:true});await chrome.windows.update(dash.windowId,{focused:true});}}catch{}}
 }
@@ -287,20 +289,20 @@ async function ownPages(m,dash){
   await put({state:'running',text:'Looking up your account…'});
   if(kind==='replies'||kind==='report'){
    const page=m.page?AuroraSelectors.profileURL(/^https?:/i.test(m.page)?m.page:'https://www.facebook.com/'+m.page.replace(/^@/,'').replace(/^(?:www\.)?facebook\.com\//i,'')):null;if(m.page&&!page)throw Error('That is not a link to a Facebook Page.');
-   const me=page?await ask(page,'page'):await ask(base+'me/','me'),home=me.url||page;if(!home)throw Error('Your profile did not open.');
+   const me=page?await ask(page,'page'):await ask(base+'me/','me'),home=me.url||page;if(!page&&home)await chrome.storage.local.set({myself:me});if(!home)throw Error('Your profile did not open.');
    const mine=r=>r.by?AuroraSelectors.pageKey(r.by)===AuroraSelectors.pageKey(home)||r.who===me.name:!r.who||r.who===me.name,want=kind==='report'?count(12,40):count(5,15);
    const r=await cards(home,{max:want+8},n=>'Reading your posts: '+n+'…');if(r.elsewhere)throw Error('Facebook opened another page than your profile.');
-   const posts=r.rows.filter(x=>x.url&&mine(x)).slice(0,want);if(!posts.length)throw Error('No posts of your own were found on '+me.name+'.');
-   if(kind==='report'){await chrome.storage.local.set({report:{time:Date.now(),me:me.name,rows:posts.map(({url,text,time,likes,comments,shares})=>({url,text:text.slice(0,120),time,likes,comments,shares}))}});const blind=posts.filter(x=>x.likes==null).length,text=s1(posts.length,'post')+' read.'+(blind?` ${blind} showed no reactions.`:'');await put({state:'done',text});await dlog('info','Best posts: '+text);return;}
+   const posts=r.rows.filter(x=>x.url&&mine(x)).slice(0,want);if(!posts.length)throw Error('No posts of your own were found on '+(me.name||'your profile')+'.');
+   if(kind==='report'){await chrome.storage.local.set({report:{time:Date.now(),me:me.name||'Your profile',rows:posts.map(({url,text,time,likes,comments,shares})=>({url,text:F.cut(text,120),time,likes,comments,shares}))}});const blind=posts.filter(x=>x.likes==null).length,text=s1(posts.length,'post')+' read.'+(blind?` ${blind} showed no reactions.`:'');await put({state:'done',text});await dlog('info','Best posts: '+text);return;}
    const talk=posts.filter(x=>x.comments>0);let fresh=0,unread=0;
    for(const [i,v] of talk.entries()){
     await put({state:'running',text:`Comments of post ${i+1} of ${talk.length}…`});await rest(1500,3500);
     const c=await ask(v.url,'comments',{me:{name:me.name,url:home},max:40});if(c.elsewhere||!c.seen){unread++;continue;}
     const {inbox={}}=await chrome.storage.local.get('inbox');
-    for(const x of c.list){const id=AuroraSelectors.pageKey(v.url)+'|'+x.who+'|'+x.text.slice(0,200);if(inbox[id]){if(x.answered)inbox[id].done||=Date.now();continue;}inbox[id]={who:x.who,by:x.by,text:x.text,url:v.url,link:x.link.startsWith(base)?x.link:v.url,post:v.text.slice(0,70),page:me.name,t:Date.now(),...(x.answered?{done:Date.now()}:{})};if(!x.answered)fresh++;}
+    for(const x of c.list){const id=AuroraSelectors.pageKey(v.url)+'|'+x.who+'|'+x.text.slice(0,200);if(inbox[id]){if(x.answered)inbox[id].done||=Date.now();continue;}inbox[id]={who:x.who,by:x.by,text:x.text,url:v.url,link:x.link.startsWith(base)?x.link:v.url,post:F.cut(v.text,70),page:me.name,t:Date.now(),...(x.answered?{done:Date.now()}:{})};if(!x.answered)fresh++;}
     await chrome.storage.local.set({inbox:Object.fromEntries(Object.entries(inbox).sort((a,b)=>a[1].t-b[1].t).slice(-1500))});
    }
-   const text=`${s1(fresh,'new comment')} on ${s1(posts.length,'post')} of ${me.name}.`+(unread?` The comments of ${unread} could not be read.`:'');await put({state:'done',text});await dlog('info','Reply helper: '+text);return;
+   const text=`${s1(fresh,'new comment')} on ${s1(posts.length,'post')} of ${me.name||'your profile'}.`+(unread?` The comments of ${unread} could not be read.`:'');await put({state:'done',text});await dlog('info','Reply helper: '+text);return;
   }
   const groups=(Array.isArray(m.groups)?m.groups:[]).filter(g=>/^[\w.\-]{2,100}$/.test(String(g?.id||''))).slice(0,kind==='finder'?10:15).map(g=>({id:String(g.id),name:String(g.name||g.id).slice(0,120)}));if(!groups.length)throw Error('Choose at least one group first.');
   if(kind==='status'){
@@ -313,10 +315,10 @@ async function ownPages(m,dash){
      await put({state:'running',text:`${g.name} (${i+1} of ${groups.length}): ${state}…`});if(i||read)await rest(1200,2600);
      const url=base+'groups/'+g.id+'/'+path,r=await cards(url,{max:15,list:true,path:'/'+path},n=>`${g.name}: ${state}, ${n} found…`);
      if(r.elsewhere||(!r.rows.length&&!r.empty)){dark.push(g.name+': '+state);continue;}read++;
-     for(const x of r.rows)rows.push({gid:g.id,group:g.name,state,text:x.text.slice(0,120),url:x.url,time:x.time,likes:state==='published'?x.likes:null,comments:state==='published'?x.comments:null,items:x.items});
+     for(const x of r.rows)rows.push({gid:g.id,group:g.name,state,text:F.cut(x.text,120),url:x.url,time:x.time,likes:state==='published'?x.likes:null,comments:state==='published'?x.comments:null,items:x.items});
     }
     // What Aurora posted here in the last 30 days and is in none of the lists.
-    if(read===LISTS.length)for(const p of groupPosts.filter(p=>p.gid===g.id&&Date.now()-p.t<30*864e5)){const a=F.fold(p.text).slice(0,40);if(a.length<6&&!p.item)continue;if(!rows.some(x=>(a.length>=6&&F.fold(x.text).includes(a.slice(0,Math.max(6,Math.min(a.length,40)))))||(p.item&&x.items.includes(p.item)))&&!rows.some(x=>x.state==='missing'&&x.text===p.text.slice(0,120)))rows.push({gid:g.id,group:g.name,state:'missing',text:(p.text||p.about||'').slice(0,120),url:'',time:p.t,likes:null,comments:null,items:[]});}
+    if(read===LISTS.length)for(const p of groupPosts.filter(p=>p.gid===g.id&&Date.now()-p.t<30*864e5)){const a=F.fold(p.text).slice(0,40);if(a.length<6&&!p.item)continue;if(!rows.some(x=>(a.length>=6&&F.fold(x.text).includes(a.slice(0,Math.max(6,Math.min(a.length,40)))))||(p.item&&x.items.includes(p.item)))&&!rows.some(x=>x.state==='missing'&&x.text===F.cut(p.text,120)))rows.push({gid:g.id,group:g.name,state:'missing',text:F.cut(p.text||p.about,120),url:'',time:p.t,likes:null,comments:null,items:[]});}
     if(read){const {gpFlags={}}=await chrome.storage.local.get('gpFlags');gpFlags[g.id]={...gpFlags[g.id],...(dark.includes(g.name+': pending')?{}:{waiting:rows.some(x=>x.state==='pending')})};await chrome.storage.local.set({gpFlags});}
     all.push({gid:g.id,name:g.name,time:Date.now(),read,blind:LISTS.map(l=>l[0]).filter(s=>dark.includes(g.name+': '+s)),rows:rows.map(({items,...x})=>x)});
     const {groupStatus={}}=await chrome.storage.local.get('groupStatus');groupStatus[g.id]=all.at(-1);await chrome.storage.local.set({groupStatus});
@@ -326,12 +328,15 @@ async function ownPages(m,dash){
   }
   if(kind==='finder'){
    const words=F.words(m.words),also=F.words(m.also);if(!words.length)throw Error('Enter at least one word to look for.');
-   const me=await ask(base+'me/','me'),never={never:await neverSet()};let fresh=0,seen=0;const dark=[];
+   let {myself}=await chrome.storage.local.get('myself');
+   // Only to leave out the person's own posts. Without it the search goes on all the same.
+   if(!myself)try{myself=await ask(base+'me/','me');await chrome.storage.local.set({myself});}catch(e){if(e.message==='Stopped.'||AuroraGuard.alarm(e.message))throw e;await dlog('warn','Customer finder: your profile could not be read, so your own posts may be in the list.');}
+   myself||={};const never={never:await neverSet()};let fresh=0,seen=0;const dark=[];
    for(const [i,g] of groups.entries()){
     await put({state:'running',text:`${g.name} (${i+1} of ${groups.length})…`});await rest(1500,3500);
     const r=await cards(base+'groups/'+g.id+'/?sorting_setting=CHRONOLOGICAL',{max:count(20,40)},n=>`${g.name} (${i+1} of ${groups.length}): ${n} posts read…`);if(r.elsewhere||!r.rows.length){dark.push(g.name);continue;}seen+=r.rows.length;
     const {leads={}}=await chrome.storage.local.get('leads');
-    for(const x of r.rows){if(!x.text||x.who===me.name||AuroraEngine.isNever(never,x.by,x.who)||!F.says(x.text,words)||(also.length&&!F.says(x.text,also)))continue;const id=(x.url?AuroraSelectors.pageKey(x.url):g.id+'|'+x.who+'|'+F.fold(x.text).slice(0,60));if(leads[id])continue;leads[id]={who:x.who,text:x.text,url:x.url||base+'groups/'+g.id+'/',direct:!!x.url,group:g.name,time:x.time,t:Date.now()};fresh++;}
+    for(const x of r.rows){if(!x.text||(myself.name&&x.who===myself.name)||(x.by&&[myself.url,r.me].some(u=>u&&AuroraSelectors.pageKey(u)===AuroraSelectors.pageKey(x.by)))||AuroraEngine.isNever(never,x.by,x.who)||!F.says(x.text,words)||(also.length&&!F.says(x.text,also)))continue;const id=(x.url?AuroraSelectors.pageKey(x.url):g.id+'|'+x.who+'|'+F.fold(x.text).slice(0,60));if(leads[id])continue;leads[id]={who:x.who,text:x.text,url:x.url||base+'groups/'+g.id+'/',direct:!!x.url,group:g.name,time:x.time,t:Date.now()};fresh++;}
     await chrome.storage.local.set({leads:Object.fromEntries(Object.entries(leads).sort((a,b)=>a[1].t-b[1].t).slice(-500))});
    }
    const text=`${s1(fresh,'new request')} found in ${s1(seen,'post')} of ${s1(groups.length-dark.length,'group')}.`+(dark.length?' Could not read: '+dark.slice(0,4).join(', ')+'.':'');await put({state:'done',text,bad:dark.length===groups.length});await dlog(dark.length?'warn':'info','Customer finder: '+text);

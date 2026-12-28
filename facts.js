@@ -7,6 +7,8 @@ globalThis.AuroraFacts={
   const u=m[2].toLowerCase(),n=Number(m[1].replace(',','.'));return Number.isFinite(n)?Math.round(n*(u==='k'||u==='mil'?1e3:u==='b'?1e9:1e6)):null;
  },
  before(text,words){const m=String(text||'').match(new RegExp('(?<![\\d.,])'+this.NUM+'\\s+(?:de\\s+)?(?:'+words+')(?![\\p{L}])','iu'));return m?this.count(m[1]):null;},
+ // Never cuts a letter in half: decorated letters and emoji take two places.
+ cut:(t,n)=>String(t||'').slice(0,n).replace(/[\uD800-\uDBFF]$/,''),
  plain:t=>String(t||'').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/\s+/g,' ').trim(),
  words:t=>[...new Set(String(t||'').split(/[,\n]+/).map(x=>x.trim()).filter(Boolean))].slice(0,40),
  // "price" also finds "prices"; accents and capitals do not matter.
@@ -31,7 +33,7 @@ globalThis.AuroraFacts={
  date(box){
   const D=AuroraDOM,byId=id=>document.getElementById(id)?.textContent;
   for(const e of box?D.headerLinks(box):[]){
-   const said=[e.innerText,e.getAttribute('aria-label'),...(e.getAttribute('aria-labelledby')||'').split(/\s+/).filter(Boolean).map(byId),...[...e.querySelectorAll('use')].map(u=>byId((u.getAttribute('href')||u.getAttribute('xlink:href')||'').replace(/^#/,''))),e.childElementCount&&e.textContent.length<200?D.drawn(e):''];
+   const said=[e.innerText,e.getAttribute('aria-label'),...[e,...e.querySelectorAll('[aria-labelledby],[aria-label]')].flatMap(x=>[x===e?'':x.getAttribute('aria-label'),...(x.getAttribute('aria-labelledby')||'').split(/\s+/).filter(Boolean).map(byId)]),...[...e.querySelectorAll('use')].map(u=>byId((u.getAttribute('href')||u.getAttribute('xlink:href')||'').replace(/^#/,''))),e.childElementCount&&e.textContent.length<200?D.drawn(e):''];
    for(const t of said){const w=this.when(t);if(w!=null)return w;}
   }
   return null;

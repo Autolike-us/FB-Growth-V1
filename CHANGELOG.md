@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.7.1 — Reads real profiles
+- Reply helper, My posts and Load my posts work with a profile that has no username or whose name heading is empty.
+- The Customer finder also works when your profile cannot be read.
+- Comments of reels are read too.
+- Dates that Facebook draws as a picture are read. After 5 dates that cannot be read, Aurora stops instead of scrolling on.
+- A page on your never touch list gives one line, and Aurora goes on to the next target.
+- Load my posts leaves out what friends posted to you, and says how many reels are under “My reels”.
+- A cut title no longer ends in a broken character.
+
 ## 1.7.0 — Know your groups, answer your customers
 First, more careful:
 - Home feed: a post whose Like button is not found gets a second look. It is scrolled away and back, and its buttons are searched in another way. Ads stay ads.

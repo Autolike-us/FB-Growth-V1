@@ -144,9 +144,16 @@ const D=globalThis.AuroraDOM={
   if(info&&!/^a post/.test(info))return info;return m?m[1].slice(0,60)+'’s post':info||'a post';
  },
  // The small links in a post's header (its date, or the word "Ad"). Facebook fills in where they really lead only when the mouse passes over them. Links to people and groups are left alone.
+ // The name of the open profile or Page. Facebook sometimes leaves the big heading empty; the tab's title has the name too.
+ pageName(){
+  const tidy=t=>String(t||'').replace(/\s+/g,' ').trim(),bad=/^(facebook|notifications|notificaciones|chats|menu|menú)?$/i;
+  const h=[...document.querySelectorAll('[role="main"] h1,h1')].filter(e=>this.visible(e)).map(e=>tidy(e.innerText)).find(t=>!bad.test(t));
+  const t=h||tidy(document.title).replace(/^\(\d+\+?\)\s*/,'').replace(/(?:^|\s*[|·–-]\s*)Facebook$/i,'');
+  return bad.test(t)?'':t.replace(/ (?:Verified account|Cuenta verificada)$/i,'').trim();
+ },
  headerLinks(box){
   const top=box.getBoundingClientRect().top;
-  return [...box.querySelectorAll('a')].filter(e=>{const href=e.getAttribute('href')||'';return this.visible(e)&&e.getBoundingClientRect().top-top<=200&&!e.closest('h2,h3,h4,[data-ad-preview="message"],[data-ad-comet-preview="message"],[aria-label*="Comment by" i],[aria-label^="Comentario de" i]')&&!e.querySelector('img,image,video')&&!/^(?:Hide|Ocultar) /i.test(e.getAttribute('aria-label')||'')&&!/\/(?:user|stories|hashtag)\//.test(href)&&!S.groupURL(e.href)&&!(S.profileURL(e.href)&&!S.postURL(e.href)&&!/__cft__|#/.test(href));}).slice(0,4);
+  return [...box.querySelectorAll('a')].filter(e=>{const href=e.getAttribute('href')||'';return (this.visible(e)||getComputedStyle(e).display==='contents'&&[...e.children].some(x=>this.visible(x)))&&e.getBoundingClientRect().top-top<=200&&!e.closest('h2,h3,h4,[data-ad-preview="message"],[data-ad-comet-preview="message"],[aria-label*="Comment by" i],[aria-label^="Comentario de" i]')&&!e.querySelector('img,image,video')&&!/^(?:Hide|Ocultar) /i.test(e.getAttribute('aria-label')||'')&&!/\/(?:user|stories|hashtag)\//.test(href)&&!(S.groupURL(e.href)&&!e.querySelector('svg,[aria-labelledby]')&&!e.hasAttribute('aria-labelledby')&&AuroraFacts.when(e.innerText)==null)&&!(S.profileURL(e.href)&&!S.postURL(e.href)&&!/__cft__|#/.test(href));}).slice(0,6);
  },
  // Moves the mouse over those links, without clicking, so that the true address appears.
  async unveil(box){
@@ -157,7 +164,12 @@ const D=globalThis.AuroraDOM={
   for(const e of todo){if(e.isConnected)this.unhover(e);e.dispatchEvent(new FocusEvent('focusout',{bubbles:true}));}
  },
  // For the debug log: what the header links look like, without names or full addresses.
- headerShape(box){return this.headerLinks(box).map(e=>(S.postURL(e.href)?'post link':/\/ads\/about/.test(e.href)?'ad link':'other link')+' “'+String(e.innerText||e.getAttribute('aria-label')||'').replace(/\s+/g,' ').trim().slice(0,20)+'”'+(e.hasAttribute('aria-labelledby')?' labelledby':'')+(e.querySelector('svg use')?' drawn':'')).join(', ')||'no header links';},
+ headerShape(box){return this.headerLinks(box).map(e=>(S.postURL(e.href)?'post link':/\/ads\/about/.test(e.href)?'ad link':'other link')+' “'+String(e.innerText||e.getAttribute('aria-label')||'').replace(/\s+/g,' ').trim().slice(0,20)+'”'+(e.hasAttribute('aria-labelledby')?' labelledby':'')+(e.querySelector('svg use')?' drawn':'')).join(', ')||'no header links; '+this.headerRaw(box);},
+ // For the debug report when a post shows no link or no date: how its first links are built, without names or addresses.
+ headerRaw(box){
+  const top=box.getBoundingClientRect().top,shape=h=>String(h||'').replace(/^https?:\/\/[^/]+/,'').replace(/=[^&#]*/g,'=…').replace(/[\w.\-%]{3,}/g,w=>/^(groups|posts|photo|photos|reel|videos|permalink|story_fbid|fbid|php|profile|user|watch|ads|about|multi_permalinks|__cft__|__tn__)$/.test(w)?w:'x').slice(0,40);
+  return 'links: '+([...box.querySelectorAll('a,[role="link"]')].slice(0,7).map(e=>e.tagName.toLowerCase()+' '+(shape(e.getAttribute('href'))||'no address')+(this.visible(e)?'':' hidden')+(e.closest('h2,h3,h4')?' in heading':'')+' +'+Math.round(e.getBoundingClientRect().top-top)+(e.querySelector('svg use')?' drawn':'')+(e.hasAttribute('aria-labelledby')||e.querySelector('[aria-labelledby]')?' labelledby':'')).join(' ; ')||'none');
+ },
  rowKey(o){
   if(this.keys?.has(o.row))return this.keys.get(o.row);
   const link=[...o.box.querySelectorAll('a[href]')].filter(l=>!l.closest('[aria-label*="Comment by" i],[aria-label^="Comentario de" i],[aria-label^="Respuesta de" i],[data-testid*="comment" i]')).map(l=>S.postURL(l.href)).find(Boolean);
@@ -239,7 +251,7 @@ const D=globalThis.AuroraDOM={
  postInfo(box){
   if(!box)return'';const {who,what}=this.writer(box),said=this.said(box,who);
   if(!who&&!said)return'';
-  return(who?who.slice(0,60)+'’s '+what:'a '+what)+(said?' “'+said.slice(0,70).replace(/…$/,'')+(said.length>70||said.endsWith('…')?'…':'')+'”':' (no text)');
+  return(who?AuroraFacts.cut(who,60)+'’s '+what:'a '+what)+(said?' “'+AuroraFacts.cut(said,70).replace(/…$/,'')+(said.length>70||said.endsWith('…')?'…':'')+'”':' (no text)');
  },
  describeControls(a){return [...a.querySelectorAll('[role="button"],button,[aria-label]')].filter(e=>this.visible(e)).map(e=>this.text(e).slice(0,24)).filter(Boolean).slice(0,14).join(' | ');},
 

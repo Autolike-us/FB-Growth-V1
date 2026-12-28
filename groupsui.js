@@ -178,7 +178,7 @@ function adoptItems(l){
 function paintItemsLoad(l){
  if(!l)return;const stale=l.state==='running'&&Date.now()-l.time>4*60*1000;
  if(l.state==='running'&&!stale){$('gpItemLoad').disabled=true;$('gpMsg').textContent=`Reading your profile… ${l.n||0} found so far. This window comes back by itself when it is done.`;}
- else if(l.state==='done'){$('gpItemLoad').disabled=false;adoptItems(l);$('gpMsg').textContent=`Done: found ${l.n} ${l.kind==='reel'?'reel':'post'}${l.n===1?'':'s'}.`;paintItems();}
+ else if(l.state==='done'){$('gpItemLoad').disabled=false;adoptItems(l);$('gpMsg').textContent=`Done: found ${l.n} ${l.kind==='reel'?'reel':'post'}${l.n===1?'':'s'}.${l.reels?` ${l.reels} reels are not in this list: choose them under “My reels”.`:''}`;paintItems();}
  else if(l.state==='error'||stale){$('gpItemLoad').disabled=false;$('gpMsg').textContent=stale?'Loading took too long. Try again.':l.error;}
 }
 try{chrome.storage.onChanged.addListener((ch,area)=>{if(area==='local'&&ch.gpItemsLoad)paintItemsLoad(ch.gpItemsLoad.newValue);});}catch{}

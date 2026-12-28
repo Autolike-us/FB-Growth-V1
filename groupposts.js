@@ -417,8 +417,10 @@ async function listItems(kind,onProgress){
  const byOther=box=>{
   const a=box&&[...box.querySelectorAll('h2 a[href],h3 a[href],h4 a[href],strong a[href]')].find(e=>D.visible(e)&&S.profileURL(e.href)&&norm(e.innerText));if(!a)return false;
   if(S.profileURL(a.href)===S.profileURL(location.href))return false;
-  const me=norm([...document.querySelectorAll('[role="main"] h1,h1')].filter(h=>D.visible(h)).map(h=>h.innerText).find(t=>norm(t)&&!/^(facebook|notifications|chats)$/i.test(norm(t)))).toLowerCase(),who=norm(a.innerText).toLowerCase();
-  return !!me&&!me.startsWith(who);
+  const me=D.pageName().toLowerCase(),who=norm(a.innerText).toLowerCase();
+  if(me)return !me.startsWith(who);
+  // No name to compare: two different account numbers are two people.
+  const num=u=>u.match(/profile\.php\?id=(\d+)/)?.[1],x=num(S.profileURL(a.href)),y=num(S.profileURL(location.href)||'');return !!(x&&y&&x!==y);
  };
  const read=()=>{
   const rows=rowsNow(),root=document.querySelector('[role="main"]')||document.body;
@@ -435,7 +437,7 @@ async function listItems(kind,onProgress){
    if(/(^|\s)(unread|ready to view)/i.test(norm(a.innerText||'')))continue;
    if(kind==='reel'&&!img&&!a.querySelector('video'))continue;
    const said=kind==='post'&&art?norm([...art.querySelectorAll('[data-ad-preview="message"],[data-ad-comet-preview="message"],div[dir="auto"]')].filter(e=>D.visible(e)&&!e.closest('h2,h3,h4,[role="button"],[aria-label*="Comment by" i],[aria-label^="Comentario de" i],[aria-label^="Respuesta de" i]')).map(e=>e.innerText).find(t=>norm(t).length>3&&!/^facebook$/i.test(norm(t)))):'';
-   let title=(said||norm((String(art?.innerText||'').split('\n').find(l=>l.trim().length>3&&!/^(like|comment|share|facebook$|\d)/i.test(l.trim())&&!(kind==='post'&&[...(art?.querySelectorAll('h2,h3,h4')||[])].some(h=>norm(h.innerText)===norm(l))))||a.getAttribute('aria-label')||img?.alt||''))).slice(0,70);
+   let title=(said||norm((String(art?.innerText||'').split('\n').find(l=>l.trim().length>3&&!/^(like|comment|share|facebook$|\d)/i.test(l.trim())&&!(kind==='post'&&[...(art?.querySelectorAll('h2,h3,h4')||[])].some(h=>norm(h.innerText)===norm(l))))||a.getAttribute('aria-label')||img?.alt||'')));title=AuroraFacts.cut(title,70);
    if(GENERIC_T.test(title)||/ready to view/i.test(title))title='';
    map.set(key,{url:pu,photo:/\/photo/.test(pu),kind,title:title||(isReel?'Reel '+(map.size+1):'Post '+(map.size+1)),thumb:String(img?.src||'').slice(0,500)});}};
  const wake=async()=>{const w=await wakeLinks(asked,shapes);cards=Math.max(cards,w.cards);woken+=w.woken;};
