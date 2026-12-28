@@ -20,5 +20,9 @@ const card=(who,like,n)=>`<div role="article"><h3>${who}</h3><p>Text of post ${n
  for(const f of ['selectors.js','engine.js','dom.js'])await p.addScriptTag({content:'globalThis.AuroraDOM=undefined;'+read(f)});
  const a=await p.evaluate(()=>[...document.querySelectorAll('.c')].map(e=>AuroraDOM.isAd(e)));
  [...Object.keys(ads)].forEach((n,i)=>check('ad is recognised: '+n,a[i]===true));check('normal posts, also ones that only write “Ad”, are not ads',a.slice(Object.keys(ads).length).every(x=>x===false));
+ // Spanish names copied from the real page, December 2026.
+ await p.setContent('<html lang="es"><body></body></html>');for(const f of ['words.js','selectors.js','engine.js','dom.js'])await p.addScriptTag({content:'globalThis.AuroraDOM=undefined;'+read(f)});
+ const N='NASA - National Aeronautics and Space Administration',es={['Reaccionar con Me gusta a la publicación de '+N]:'Like',['Comentar la publicación de '+N+', 5.463 comentarios']:'Leave a comment',['Compartir publicación de '+N+', 29 mil veces compartida']:'Share',['Compartir la publicación de Ana']:'Share','Seguir':'Follow','Miembro':'Joined'},same=['Compartir grupo','Me gusta: 6,6 mil personas','Reaccionar a la publicación de Ana','Comentar como Ana','Comenta con un GIF','Reaccionar con Me gusta al comentario de Bob','Ver más comentarios'];
+ const got=await p.evaluate(l=>l.map(t=>AuroraDOM.canonical(t)),[...Object.keys(es),...same]);check('real Spanish names are understood',Object.values(es).every((v,i)=>got[i]===v));check('other Spanish buttons keep their own names',same.every((v,i)=>got[i+Object.keys(es).length]===v));
  console.log('\n'+passed+' label checks passed');
 }finally{await br.close();}})().catch(e=>{console.error(e);process.exit(1);});

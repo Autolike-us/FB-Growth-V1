@@ -1,5 +1,75 @@
 # Changelog
 
+## 1.7.4 — Clean titles
+- Load my posts no longer shows Facebook's “See more” at the end of a title.
+
+## 1.7.3 — One line for each post
+- My best posts lists a post with a photo once, not once for the post and once for the photo.
+- A post with only a link shows the title of that link. Shared posts that are gone and the “Born on” event are left out of My best posts and Load my posts.
+
+## 1.7.2 — Looks further down
+- Load my posts goes on to the end of your profile (up to about a minute), also when many reels come first.
+- My best posts reads your 30 newest posts, and shows 0 when a post has no reactions.
+- Dates follow your computer's clock.
+- Customer finder: more Spanish words, such as “alguien”, “algún” and “dónde consigo”.
+
+## 1.7.1 — Reads real profiles
+- Reply helper, My posts and Load my posts work with a profile that has no username or whose name heading is empty.
+- The Customer finder also works when your profile cannot be read.
+- Comments of reels are read too.
+- Dates that Facebook draws as a picture are read. After 5 dates that cannot be read, Aurora stops instead of scrolling on.
+- A page on your never touch list gives one line, and Aurora goes on to the next target.
+- Load my posts leaves out what friends posted to you, and says how many reels are under “My reels”.
+- A cut title no longer ends in a broken character.
+
+## 1.7.0 — Know your groups, answer your customers
+First, more careful:
+- Home feed: a post whose Like button is not found gets a second look. It is scrolled away and back, and its buttons are searched in another way. Ads stay ads.
+- Check Facebook: every button gets a second try before it says “Problem”.
+- Share to groups: a post with several photos is one line in “Load my posts”.
+- A member who writes “pending approval” in a post is no longer mistaken for a message from Facebook.
+
+New:
+- Group notes: for each group, whether selling is allowed, on which days, and a note of your own. Aurora warns you when today is not a selling day and unticks those groups with one click.
+- Group results: which of your posts in a group are published, waiting, declined or removed, with reactions and comments. What cannot be read is shown as “—”, never as zero.
+- Groups to think about: groups that forbid promotion, are quiet, or do not publish your posts, with the reason. You decide.
+- A text for each group: write each one yourself, or edit the suggested ones. Live posting asks you to confirm that you read them all.
+- Reply helper: new comments on your own profile or Page, with a suggested answer. You approve, paste and send it.
+- Lead list: people who wrote “price”, “info” or your own words, with a CSV.
+- Customer finder: people in your own groups who ask for something you offer.
+- My posts: your best posts by reactions, comments and shares, with a CSV.
+- Never touch: friends, customers and competitors that every task leaves alone.
+- What Aurora really did: every real action with date, person or group, text and result, with a CSV.
+- Skip posts older than a number of days.
+
+## 1.6.4 — Waits longer for the Like button
+- Home feed: Aurora waits up to 6 seconds for a post's buttons before it leaves the post out.
+
+## 1.6.3 — Post by post
+- A post that Facebook redraws while Aurora scrolls to it is looked up again. Before, it was crossed off without a word.
+- The home feed is worked through in the order of the page, one screen at a time.
+- Pages and profiles are read to their end. Before, posts without a direct link could be taken for the same post, and scrolling could get stuck.
+- Direct links are also looked up on pages, profiles and groups.
+- Spanish: Facebook's second name for the Share button is known. Previews no longer include “See more” or “Ver original”.
+
+## 1.6.2 — No post is left out silently
+- Home feed: when Facebook has not drawn a post's buttons yet, Aurora goes back to it and waits, instead of moving on.
+- A post that is left out always gets a line with the reason: it is an ad, it has no direct link, or its Like button was not found.
+
+## 1.6.1 — Hidden ads
+- Home feed: Aurora moves the mouse over a post's date, without clicking, so Facebook shows where it leads. An ad gives itself away there and is skipped.
+- A home feed post that still has no direct link is skipped, because it may be an ad.
+- Elsewhere a preview line says so when a post has no direct link.
+
+## 1.6.0 — Safer to go live
+- **Approve before going live.** After a preview, untick what you do not want, change a comment if needed, and press "Do these". Only those lines are done.
+- **Slow start**, on by default: 10 live actions a day in week 1, then 15, 20 and 25. Group posts and shares keep their own daily limit.
+- **Full stop on a warning.** A captcha, a security check or a restriction now ends the task and keeps live tasks off for 24 hours. A plain “try again later” still only pauses it.
+- **Start here** guide in English and Spanish, and a notice about the risk to your account before the first live task.
+- **Facebook in Spanish** (new): Aurora knows the Spanish button names. Preview first and read the results. Sharing and posting to groups still need English.
+- A comment that merely contains words like “captcha” no longer counts as a warning.
+- An approved post is checked again: if its link now shows another post, it is skipped.
+
 ## 1.5.2 — Ads are named when skipped
 - An advert that Facebook redraws while the page scrolls was left out without a word. It is now listed (“Skipped: … is an ad”) and counted, once.
 

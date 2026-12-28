@@ -25,6 +25,8 @@ button{font:inherit;cursor:pointer;border:1px solid #999;background:#f4f4f4;colo
 <label class="c"><input type="checkbox" id="commentMany"> Different comment on each post (one per line)</label>
 <label for="perUser">Posts per target (not used for the home feed)</label><input id="perUser" type="number" min="1" max="10" value="3">
 <label for="limit">Task action limit</label><input id="limit" type="number" min="1" max="20" value="3">
+<label for="maxAge">Skip posts older than … days (0 = off)</label><input id="maxAge" type="number" min="0" value="0">
+<label for="never">Never touch (link, username or full name, one per line)</label><textarea id="never" rows="2"></textarea>
 <button class="go" id="startTask">▶ Start task preview</button>
 <h2>B · Groups</h2>
 <button id="loadGroups">Load my groups</button> <span id="gn"></span>
@@ -36,7 +38,12 @@ button{font:inherit;cursor:pointer;border:1px solid #999;background:#f4f4f4;colo
 <div class="list" id="items" hidden></div>
 <label for="links">Or paste reel / post links (one per line)</label><textarea id="links" rows="2"></textarea>
 <button class="go" id="share">▶ Preview share to groups</button>
-<h2>D · Results</h2>
+<h2>D · My posts, comments and groups</h2>
+<label for="page">My Page (empty = my own profile)</label><input id="page">
+<button id="replies">Reply helper: read my comments</button><button id="best">Read my best posts</button>
+<div>For the ticked groups in B:</div><button id="status2">Status of my posts</button>
+<label for="words">Customer finder: words (commas)</label><input id="words" value="looking for, recommend, need a, busco, necesito, alguien, algún, recomiendan, dónde consigo"><button id="finder">Look in the ticked groups</button><button id="ownStop">Stop reading</button>
+<h2>E · Results</h2>
 <div class="s" id="results">No run yet.</div>
 <button id="health">Check Facebook</button><button id="labels">List button names (for languages)</button><button id="showBtn">Show the Aurora button again</button><button id="refresh">Update debug report</button>
 <label for="report">Debug report (copy this into your report)</label><textarea id="report" rows="6" readonly></textarea>
@@ -44,7 +51,7 @@ button{font:inherit;cursor:pointer;border:1px solid #999;background:#f4f4f4;colo
 document.documentElement.append(host);
 const $=id=>root.getElementById(id);
 // Facebook changes page during a run, so the form is remembered and put back on the next page.
-const FIELDS=['action','mode','target','comment','commentMany','perUser','limit','text','links'];
+const FIELDS=['action','mode','target','comment','commentMany','perUser','limit','text','links','maxAge','never','page','words'];
 const T={...{form:{},groups:[],items:[],min:false},...((await get('testerState')).testerState||{})};
 for(const k of FIELDS)if(k in T.form){if($(k).type==='checkbox')$(k).checked=T.form[k];else $(k).value=T.form[k];}
 const keep=()=>{for(const k of FIELDS)T.form[k]=$(k).type==='checkbox'?$(k).checked:$(k).value;return set({testerState:T});};
@@ -53,9 +60,10 @@ for(const t of ['keydown','keyup','keypress'])host.addEventListener(t,e=>e.stopP
 $('ver').textContent=chrome.runtime.getManifest().version;
 let note='';
 async function send(m){note='';try{const r=await chrome.runtime.sendMessage(m);if(!r?.ok)note='REFUSED: '+(r?.error||'no answer');}catch(e){note='ERROR: '+e.message+' (refresh the page)';}paint();}
-const start=config=>keep().then(()=>send({action:'tester:start',config:{...config,dry:true}}));
+const start=config=>keep().then(()=>set({neverList:{friends:$('never').value}})).then(()=>send({action:'tester:start',config:{...config,dry:true}}));
 $('min').onclick=()=>{T.min=!T.min;keep();size();};const size=()=>{$('body').hidden=T.min;$('min').textContent=T.min?'+':'–';};size();
-$('startTask').onclick=()=>start({action:$('action').value,reaction:'👍 Like',mode:$('mode').value,target:$('target').value,comment:$('comment').value,commentMany:$('commentMany').checked,perUser:+$('perUser').value,limit:+$('limit').value,delay:5,dailyCap:0,exclude:''});
+$('startTask').onclick=()=>start({action:$('action').value,reaction:'👍 Like',mode:$('mode').value,target:$('target').value,comment:$('comment').value,commentMany:$('commentMany').checked,perUser:+$('perUser').value,limit:+$('limit').value,delay:5,dailyCap:0,exclude:'',maxAge:+$('maxAge').value||0});
+const own=(kind,x={})=>keep().then(()=>send({action:'tester:own',kind,...x}));$('replies').onclick=()=>own('replies',{count:3,page:$('page').value});$('best').onclick=()=>own('report',{count:30,page:$('page').value});$('status2').onclick=()=>own('status',{groups:chosen()});$('finder').onclick=()=>own('finder',{groups:chosen(),words:$('words').value,count:10});$('ownStop').onclick=()=>send({action:'tester:ownStop'});
 let groups=[],items=[];
 const chosen=()=>groups.filter(g=>T.groups.includes(g.id));
 const groupTask=extra=>{if(!chosen().length){note='REFUSED: tick at least one group first.';return paint();}return start({mode:'groups',postMode:'assist',groupList:chosen(),delay:5,dailyCap:0,...extra});};
@@ -76,20 +84,22 @@ $('groups').onchange=e=>{const id=e.target.dataset.id;T.groups=T.groups.filter(x
 $('items').onchange=e=>{const u=e.target.dataset.id;T.items=T.items.filter(x=>x!==u);if(e.target.checked)T.items.push(u);keep();};
 let drawn='';
 async function paint(){
- const x=await get(['job','history','gpLoad','gpItemsLoad','gpFlags','health','gpItemInfo','gpInfoLoad']),job=x.job,st=job?.status,c=job?.config||{};
+ const x=await get(['job','history','gpLoad','gpItemsLoad','gpFlags','health','gpItemInfo','gpInfoLoad','own','inbox','report','groupStatus','leads']),job=x.job,st=job?.status,c=job?.config||{};
  $('status').textContent=(note?note+'\n':'')+(job?`STATUS: ${st.toUpperCase()}\nTASK: ${c.action} · ${c.mode} · preview\nDONE: ${job.done||0}/${c.limit}   SKIPPED: ${job.skipped||0}   LEFT: ${st==='completed'?0:job.queue?.length||0}\nMESSAGE: ${job.message}`:'Ready. No task has run yet.');
  $('pause').disabled=st!=='running';$('resume').disabled=$('skip').disabled=st!=='paused';$('stop').disabled=!['running','paused'].includes(st);
  const say=l=>!l?'':l.state==='running'?`Loading… ${l.n||0} found`:l.state==='done'?`Loaded ${l.n}`:'FAILED: '+l.error;
- $('gn').textContent=say(x.gpLoad);$('in').textContent=x.gpItemsLoad?(x.gpItemsLoad.kind==='reel'?'Reels: ':'Posts: ')+say(x.gpItemsLoad):'';
+ $('gn').textContent=say(x.gpLoad);$('in').textContent=x.gpItemsLoad?(x.gpItemsLoad.kind==='reel'?'Reels: ':'Posts: ')+say(x.gpItemsLoad)+(x.gpItemsLoad.reels?`. ${x.gpItemsLoad.reels} reels are not in this list: press “Load my reels”.`:''):'';
  groups=x.gpLoad?.groups||[];items=x.gpItemsLoad?.items||[];
  const flag=g=>{const f=x.gpFlags?.[g.id];return !f?' [not checked]':(f.approval?' [admin approval]':'')+(f.promoBan?' [bans promotion: '+(f.rule||'')+']':'')+(f.waiting?' [your post is waiting]':'')+(f.rulesRead&&!f.approval&&!f.promoBan?' [rules read]':'');};
  const row=(id,on,label)=>`<label class="c"><input type="checkbox" data-id="${esc(id)}" ${on?'checked':''}> ${esc(label)}</label>`;
  const about=v=>{const i=x.gpItemInfo?.[AuroraSelectors.pageKey(v.url)];return i?`${i.title||v.title} [${i.date||'no date'}] [audience: ${i.audience||'unknown'}]`:v.title;};
  const g=groups.map(v=>row(v.id,T.groups.includes(v.id),v.name+flag(v))).join(''),i=items.map(v=>row(v.url,T.items.includes(v.url),v.kind.toUpperCase()+' '+about(v))).join('');
  if(g+i!==drawn){drawn=g+i;$('groups').innerHTML=g;$('items').innerHTML=i;$('groups').hidden=!g;$('items').hidden=!i;}
- if(x.health&&(!job||x.health.time>(job.startedAt||0)))$('results').textContent='FACEBOOK CHECK: '+x.health.state+'\n'+x.health.rows.map(r=>(r.ok?'WORKING ':'PROBLEM ')+r.name+(r.detail?' · '+r.detail:'')).join('\n');
- else if(job){const since=(x.history||[]).filter(h=>h.time>=(job.startedAt||0)).slice(-25);$('results').textContent=since.map((h,n)=>`${n+1}. ${h.message}`).join('\n')||'Working…';}
+ const o=x.own,title={replies:'REPLY HELPER',report:'MY POSTS',status:'GROUP RESULTS',finder:'CUSTOMER FINDER'}[o?.kind],date=v=>v?AuroraFacts.day(v):'no date';
+ if(o&&Date.now()-o.time<36e5&&o.time>(job?.startedAt||0)&&o.time>(x.health?.time||0)){$('status').textContent=`${title}: ${o.state==='running'?'RUNNING':o.text==='Stopped.'?'STOPPED':o.bad?'FAILED':'DONE'}\n${o.text}\n\n`+$('status').textContent;if(o.bad)$('results').textContent='FAILED: '+o.text;else if(o.state==='done')$('results').textContent=(o.kind==='replies'?Object.values(x.inbox||{}).filter(c=>!c.done).slice(-40).map((c,n)=>`${n+1}. ${c.who} on “${c.post}”: “${c.text}”\n   → ${AuroraReplies.suggest(c.text).text}`):o.kind==='report'?[...(x.report?.rows||[])].sort((a,b)=>(b.likes||0)+b.comments+b.shares-(a.likes||0)-a.comments-a.shares).map((r,n)=>`${n+1}. ${r.text||'Post without text'} · ${date(r.time)} · reactions ${r.likes??'?'} · comments ${r.comments} · shares ${r.shares}`):o.kind==='status'?Object.values(x.groupStatus||{}).flatMap(g=>[`${g.name} (${g.read} of 4 lists read)`,...g.rows.map(r=>`   ${r.state.toUpperCase()} · ${r.text||'(no text)'} · ${date(r.time)}${r.state==='published'?` · reactions ${r.likes??'?'} · comments ${r.comments}`:''}`)]):Object.values(x.leads||{}).slice(-40).map((r,n)=>`${n+1}. ${r.who||'?'} in ${r.group} · ${date(r.time)}: “${r.text}”`)).join('\n')||'Nothing found.';}
+ else if(x.health&&(!job||x.health.time>(job.startedAt||0))){$('status').textContent='FACEBOOK CHECK: '+x.health.state.toUpperCase()+(x.health.state==='running'?'':x.health.rows.some(r=>!r.ok)?' · PROBLEM':' · all OK')+'\n\n'+$('status').textContent;$('results').textContent='FACEBOOK CHECK: '+x.health.state+'\n'+x.health.rows.map(r=>(r.ok?'WORKING ':'PROBLEM ')+r.name+(r.detail?' · '+r.detail:'')).join('\n');}
+ else if(job){const since=(x.history||[]).filter(h=>h.time>=(job.startedAt||0)).slice(-25);$('results').textContent=since.map((h,n)=>`${n+1}. ${h.message}`).join('\n')||'Working…';if(st==='completed'&&job.items?.length)$('results').textContent+='\nLIST TO APPROVE: '+job.items.length+(job.items.length===1?' line':' lines')+(job.items.some(i=>!i.url)?' ('+job.items.filter(i=>!i.url).length+' without a direct link)':'');}
 }
-chrome.storage.onChanged.addListener((ch,a)=>{if(a!=='local')return;if(ch.health||ch.gpItemInfo||ch.job||ch.gpLoad||ch.gpItemsLoad||ch.gpFlags||ch.history)paint();if(ch.job&&['paused','completed','stopped'].includes(ch.job.newValue?.status))report();});
+chrome.storage.onChanged.addListener((ch,a)=>{if(a!=='local')return;if(ch.own||ch.health||ch.gpItemInfo||ch.job||ch.gpLoad||ch.gpItemsLoad||ch.gpFlags||ch.history)paint();if(ch.job&&['paused','completed','stopped'].includes(ch.job.newValue?.status))report();});
 paint();report();
 })();

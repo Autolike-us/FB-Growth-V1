@@ -6,7 +6,7 @@ The Facebook preview UI now runs a task engine adapted from the current Instagra
 
 1. Download/extract the package into its own Facebook extension folder.
 2. For an existing installation, stop the old task, replace **all** files in the original unpacked folder, then click **Reload** in `chrome://extensions`. This preserves stored setups/history. Otherwise choose **Load unpacked** and select the folder containing `manifest.json`.
-3. Refresh Facebook tabs and use Facebook in English, signed in normally. Stop any old preview-version task and create a new task.
+3. Refresh Facebook tabs and use Facebook in English (Spanish is new: preview first; sharing and group posts need English), signed in normally. Stop any old preview-version task and create a new task.
 4. Open the toolbar popup or floating **Aurora → Open full studio**. Begin with Preview and a limit of **1**.
 5. Preview discovers rendered posts and checks action controls without submitting reactions, comments, follows, friend requests, membership requests or shares. Discovery may scroll and read page elements.
 6. To act, uncheck **Preview only**, click **Start task**, then review and click **Confirm live…** within 15 seconds. The task reuses your open Facebook tab; keep it open.
@@ -34,8 +34,25 @@ Shares use Facebook's existing feed audience; Aurora does not change privacy set
 - After counted actions, waits are at least your setting (plus up to 40%). Discovery/navigation/skips use shorter waits. Chrome may deliver timers late; an alarm backs up each step.
 - Pause/Stop prevents subsequent actions. A click already sent can finish; its outcome is still recorded. Resume is blocked while a step is finishing or a restart left an action's outcome unknown.
 - A receipt is saved **before** sending an action. Uncertain submissions are not automatically repeated. Comment/friend/join/share receipts are retained; reversible action receipts expire after 90 days. Receipts use an identifiable profile from visible navigation when available and otherwise a conservative browser-wide identity, so another signed-in account can also be blocked from repeating a prior submission.
-- Sign-in, verification, restrictions and unexpected redirects pause the task with notifications, a toolbar badge and a banner. Complete checks manually before resuming. No restriction/captcha bypass or automatic verification solving is implemented.
+- Sign-in and unexpected redirects pause the task (a captcha, a security check or a restriction stops it, see below) with notifications, a toolbar badge and a banner. Complete checks manually before resuming. No restriction/captcha bypass or automatic verification solving is implemented.
 - Debug reports include task targets and comment text, not passwords, cookies or tokens. History retains 5,000 entries; debug logs retain 1,500.
+
+## Warnings, captchas and security checks
+
+If Facebook shows a captcha, asks you to verify it is you, or restricts your account, Aurora **stops** the task, shows you the tab and keeps live tasks off for 24 hours. Preview still works. Solve or read the message yourself. If all is well, press **I checked Facebook, allow live tasks** in the studio.
+
+## Slow start and the daily limit
+
+Slow start is on by default: at most 10 live actions a day in week 1, then 15, 20 and 25. After that only your own daily limit counts (30 unless you change it). Previews are not counted. Group posts and shares have their own daily limit.
+
+## Approve before going live
+
+After a preview (all actions except posting and sharing to groups) the studio lists what Aurora would do. Untick what you do not want, change a comment if you like, then press **Do these** twice. Only the ticked lines are done.
+
+## Reading pages (1.7.0)
+Reply helper, My posts, Group results and Customer finder open pages one after another in the Facebook tab and only read them. They never like, write, send or post. What they find stays in this browser. Files: `readown.js` reads the pages, `facts.js` reads numbers, dates and words, `replies.js` suggests answers from fixed rules, `more.js` draws the pages in the dashboard.
+
+Limits: Facebook decides which comments and posts it shows. The lists of waiting, declined and removed posts are read from each group's own “Your content” pages; when a page does not open, Aurora says so. The Reply helper works on your own profile and on Pages you run, in the browser. It does not use Meta's API.
 
 ## Verification and practical limits
 

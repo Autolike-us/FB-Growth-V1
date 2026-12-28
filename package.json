@@ -1,19 +1,21 @@
 {
   "name": "aurora-facebook-studio",
-  "version": "1.5.2",
+  "version": "1.7.4",
   "private": true,
   "scripts": {
-    "test": "node tests/planning.test.cjs && node tests/worker.test.cjs && node tests/groups.test.cjs && node tests/license.test.cjs && node tests/support_links.test.cjs",
+    "test": "node tests/planning.test.cjs && node tests/worker.test.cjs && node tests/groups.test.cjs && node tests/license.test.cjs && node tests/support_links.test.cjs && node tests/facts.test.cjs",
     "test:browser": "node tests/browser.test.cjs",
     "test:popup": "node tests/popup.test.cjs",
     "test:rules-es": "node tests/rules_es.test.cjs",
     "test:labels": "node tests/labels.test.cjs",
     "test:tester": "node tests/tester_build.test.cjs",
+    "test:live": "node tests/live.test.cjs",
     "test:today": "node tests/today.test.cjs",
     "package": "node scripts/package.cjs",
     "package:tester": "node scripts/package.cjs --tester",
     "package:dev": "node scripts/package.cjs --dev",
-    "test:license-ui": "node tests/license_ui.test.cjs"
+    "test:license-ui": "node tests/license_ui.test.cjs",
+    "test:new": "node tests/newparts.test.cjs"
   },
   "devDependencies": {
     "playwright": "1.62.1"
