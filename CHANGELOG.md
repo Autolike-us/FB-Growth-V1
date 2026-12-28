@@ -1,5 +1,8 @@
 # Changelog
 
+## 1.7.4 — Clean titles
+- Load my posts no longer shows Facebook's “See more” at the end of a title.
+
 ## 1.7.3 — One line for each post
 - My best posts lists a post with a photo once, not once for the post and once for the photo.
 - A post with only a link shows the title of that link. Shared posts that are gone and the “Born on” event are left out of My best posts and Load my posts.

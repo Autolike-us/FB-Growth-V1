@@ -1,4 +1,4 @@
-You are testing my Chrome extension, Aurora Facebook Studio 1.7.3 TEST, on my real Facebook account. This build is preview only.
+You are testing my Chrome extension, Aurora Facebook Studio 1.7.4 TEST, on my real Facebook account. This build is preview only.
 
 RULES
 - Never post, comment, react, follow, add a friend, join, leave, share or message, and never press Facebook's own buttons for these.
@@ -13,7 +13,7 @@ Open https://www.facebook.com/ in one tab, in English, and stay in that tab. The
 You may read the box with JavaScript: document.getElementById('aurora-tester').shadowRoot.getElementById('status').textContent (also 'results', 'groups', 'items', 'in', and .value for 'report').
 If STATUS is PAUSED: copy the MESSAGE and the debug report, press Stop, then go to the next check.
 
-CHECKS (only this one; first look if the panel shows version 1.7.3)
+CHECKS (only this one; first look if the panel shows version 1.7.4)
 1. Best posts: press "Read my best posts" (up to 3 minutes). Expect DONE and each of my posts only once: no two lines for the same post, also not for the shared photos of October 14 and 19. The YouTube post must show the title of the video. "This content isn't available right now" and "Born on …" must not be in the list, so expect about 20 lines. Then press "Load my posts": those two must be gone there too.
 
 REPORT
