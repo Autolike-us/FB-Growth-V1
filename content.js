@@ -1,11 +1,11 @@
-(()=>{if(globalThis.__auroraFBActions)return;globalThis.__auroraFBActions=true;const S=AuroraSelectors,D=AuroraDOM;let locked=false,trace=[];const wait=ms=>new Promise(r=>setTimeout(r,ms));const T=(...v)=>trace.push(v.join(' ').slice(0,200));
+(()=>{if(globalThis.__auroraFBActions)return;const F=AuroraFacts;globalThis.__auroraFBActions=true;const S=AuroraSelectors,D=AuroraDOM;let locked=false,trace=[];const wait=ms=>new Promise(r=>setTimeout(r,ms));const T=(...v)=>trace.push(v.join(' ').slice(0,200));
 let englishOnly=false;
 async function active(id){const warning=D.warning(englishOnly);if(warning)throw Error(warning);const {job}=await chrome.storage.local.get('job');if(job?.id!==id||job.status!=='running')throw Error('Task stopped or paused.');}
 async function until(fn,id,ms=10000){for(let t=0;t<ms;t+=250){await active(id);const value=fn();if(value)return value;await wait(250);}return null;}
 async function receipt(key,status){const {receipts={}}=await chrome.storage.local.get('receipts');receipts[key]={status,phase:'dispatch',time:Date.now()};await chrome.storage.local.set({receipts});}
 async function perform(key,id,click,confirm,message){const {receipts={}}=await chrome.storage.local.get('receipts');if(receipts[key])return{message:'Skipped: Aurora already attempted this action. Check Facebook; no duplicate sent.'};await active(id);await receipt(key,'attempted');await active(id);try{await click();}catch(e){if(e.noClick===true){const {receipts={}}=await chrome.storage.local.get('receipts');delete receipts[key];await chrome.storage.local.set({receipts});T('No click dispatched; cleared preparation receipt');}throw e;}T('Action dispatched');if(!await until(confirm,id,9000))throw Error('Action was sent but its outcome is unknown. Check Facebook manually. Aurora will not automatically repeat it.');await receipt(key,'confirmed');return{performed:true,message};}
 async function collectPosts(s,c,id){const read=()=>D.feedPosts();const root=await until(()=>D.scope(),id,12000);if(!root)throw Error('Facebook did not render this page.');await until(()=>read().length,id,12000);const posts=new Map();let stale=0;for(let i=0;i<20&&posts.size<c.perUser&&stale<3;i++){await active(id);const before=posts.size;for(const u of read())posts.set(S.pageKey(u),u);stale=posts.size===before?stale+1:0;if(posts.size>=c.perUser)break;D.scrollFeed(root);await wait(600);}if(!posts.size){if(/content isn.t available|this page isn.t available|no posts yet|no posts to show|private group|join this group to see|no está disponible|no hay publicaciones|grupo privado/i.test(root.innerText))return{posts:[],note:'Skipped: unavailable, empty or private feed.'};throw Error('No posts appeared. Load an accessible page/group/hashtag and resume.');}return{posts:[...posts.values()].slice(0,c.perUser),note:'Collected rendered post links with bounded scrolling.'};}
-async function account(s,c,id){const header=()=>D.header(),button=(...labels)=>D.headerButton(...labels);if(!await until(header,id))throw Error('Facebook did not render this page.');const known=['Follow','Following','Message','Add friend','Add Friend','Join group','Join Group','Joined','Friends','Requested','Contact us','Edit profile','Edit Page','Manage','Cancel request','Cancel Request'];if(!header().querySelector('h1,[role="heading"][aria-level="1"]')&&!D.headerControls().some(e=>known.includes(D.text(e))))throw Error('Cannot verify the rendered page/profile/group header. Nothing submitted. Controls seen: '+D.describeControls(header()));if(AuroraEngine.excluded(s.url,s.label,c))return{message:'Skipped: excluded target.'};if(button('Edit profile','Edit Page','Manage'))return{message:'Skipped: your own profile/page.'};const who=D.actor()||'browser',key=who+':'+c.action+':'+S.pageKey(s.url)+(['follow','unfollow'].includes(c.action)?':'+id:'');
+async function account(s,c,id){const header=()=>D.header(),button=(...labels)=>D.headerButton(...labels);if(!await until(header,id))throw Error('Facebook did not render this page.');const known=['Follow','Following','Message','Add friend','Add Friend','Join group','Join Group','Joined','Friends','Requested','Contact us','Edit profile','Edit Page','Manage','Cancel request','Cancel Request'];if(!header().querySelector('h1,[role="heading"][aria-level="1"]')&&!D.headerControls().some(e=>known.includes(D.text(e))))throw Error('Cannot verify the rendered page/profile/group header. Nothing submitted. Controls seen: '+D.describeControls(header()));{const h=[...header().querySelectorAll('h1')].find(e=>D.visible(e));if(AuroraEngine.isNever(c,s.url,s.label)||AuroraEngine.isNever(c,location.href,h?.innerText))return{message:'Skipped: '+s.label+' is on your never touch list.'};}if(AuroraEngine.excluded(s.url,s.label,c))return{message:'Skipped: excluded target.'};if(button('Edit profile','Edit Page','Manage'))return{message:'Skipped: your own profile/page.'};const who=D.actor()||'browser',key=who+':'+c.action+':'+S.pageKey(s.url)+(['follow','unfollow'].includes(c.action)?':'+id:'');
 if(c.action==='follow'){if(button('Following','Requested','Friends'))return{message:'Skipped: already following or requested.'};let target=button('Follow');if(!target){const menu=button('More','Options');if(c.dry)return{message:'Skipped: Follow is not visible. Open the profile menu and try again.'};if(menu){await active(id);menu.click();await until(()=>D.dialogs().length||document.querySelector('[role="menu"]'),id,3000);const root=[...document.querySelectorAll('[role="menu"]'),...D.dialogs()].filter(e=>D.visible(e));target=root.map(r=>D.button(r,'Follow')).find(Boolean);}}if(!target)throw Error('Follow control unavailable. Open the target profile/page menu and resume.');if(c.dry)return{preview:true,message:'Preview: follow '+s.label+'. No change made.',items:[{act:'follow',url:s.url,text:s.label}]};return perform(key,id,()=>target.click(),()=>button('Following','Requested')||D.dialogs().some(d=>/following|siguiendo/i.test(d.innerText)),'Followed/requested '+s.label+'.');}
 if(c.action==='unfollow'){
  const following=button('Following');if(!following)return{message:'Skipped: Following control is not visible; no unfollow sent.'};
@@ -130,7 +130,7 @@ async function commentPost(root0,key,c,id){
  await wait(600+Math.random()*900);
  // Also confirm when the editor emptied and the text now appears one more time on the page than before (the comment can render outside the post box).
  const occ=t=>(document.body.innerText.split(want).length-1)-(t?(D.fieldText(t).split(want).length-1):0),before=occ(field),occF=t=>countIn(root())-(t&&fw.length>=4&&fold(D.fieldText(t)).includes(fw)?1:0),beforeF=occF(field),emptied=()=>!field.isConnected||!D.fieldText(field).trim();
- return perform(key,id,async()=>{const submit=D.submitFor(field);T('Send via',submit?'button '+D.text(submit):'Enter key');await active(id);if(submit)submit.click();else{for(const type of ['keydown','keypress','keyup'])field.dispatchEvent(new KeyboardEvent(type,{key:'Enter',code:'Enter',keyCode:13,which:13,bubbles:true,cancelable:true}));}},()=>(hasText()&&(!D.field(root())||!D.fieldText(D.field(root())).trim()))||(emptied()&&(occ(null)>before||occF(null)>beforeF)),'Posted your comment.');
+ const sent=await perform(key,id,async()=>{const submit=D.submitFor(field);T('Send via',submit?'button '+D.text(submit):'Enter key');await active(id);if(submit)submit.click();else{for(const type of ['keydown','keypress','keyup'])field.dispatchEvent(new KeyboardEvent(type,{key:'Enter',code:'Enter',keyCode:13,which:13,bubbles:true,cancelable:true}));}},()=>(hasText()&&(!D.field(root())||!D.fieldText(D.field(root())).trim()))||(emptied()&&(occ(null)>before||occF(null)>beforeF)),'Posted your comment.');return sent.performed?{...sent,comment:text}:sent;
 }
 async function sharePost(root,key,c,id){
  const shares=D.ownControls(root()).filter(e=>/^(Share|Share this post|Share reel|Share, send this to friends|Send this to friends)/i.test(D.text(e)));
@@ -163,13 +163,21 @@ async function sharePost(root,key,c,id){
   }
  },()=>[...document.querySelectorAll('[role="alert"],[role="status"]')].some(e=>D.visible(e)&&/shared/i.test(e.innerText))||!menus().length,'Shared post to your feed.');
 }
-async function engage(s,c,id){const root=()=>D.postRoot(s.url);if(!await until(root,id,12000))throw Error('Post content did not render as a unique target. No action sent.');const author=D.author(root());if(author&&AuroraEngine.excluded(author,'',c))return{message:'Skipped: excluded post author.'};const who=D.actor()||'browser',key=who+':'+c.action+':'+S.pageKey(s.url)+(c.action==='like'?':'+c.reaction:'');
+// Why this post is left alone, or null: its author, the never touch list, or its age.
+function leftOut(box,c){
+ const w=D.writer(box),url=D.author(box)||w.url;
+ if(AuroraEngine.isNever(c,url,w.who)||AuroraEngine.isNever(c,w.url,''))return{message:'Skipped: '+(w.who||'the author')+' is on your never touch list.'};
+ if(url&&AuroraEngine.excluded(url,w.who,c))return{message:'Skipped: excluded post author.'};
+ if((c.never?.keys?.length||c.never?.names?.length)&&!url&&!w.who)return{message:'Skipped: could not see who wrote this post, and your never touch list is in use.'};
+ if(c.maxAge){const t=F.date(box),what=D.postInfo(box)||'this post';if(t==null)return{message:'Skipped: the date of '+what+' could not be read, and you skip old posts.'};if(Math.floor((Date.now()-t)/864e5)>c.maxAge)return{old:true,message:'Skipped: '+what+' is older than '+c.maxAge+' day'+(c.maxAge===1?'':'s')+'.'};}
+ return null;
+}
+async function engage(s,c,id){const root=()=>D.postRoot(s.url);if(!await until(root,id,12000))throw Error('Post content did not render as a unique target. No action sent.');if(c.maxAge)await D.unveil(root());const left=leftOut(root(),c);if(left)return left;const who=D.actor()||'browser',key=who+':'+c.action+':'+S.pageKey(s.url)+(c.action==='like'?':'+c.reaction:'');
 const info=D.postInfo(root());if(s.expect&&other(s.expect,info))return{message:'Skipped: this link now shows another post ('+info+') than the one you approved.'};
-if(c.action==='like')return listed(named(await likePost(root,key,s,c,id),info),c.action,s.url,info);
-if(c.action==='comment')return listed(named(await commentPost(root,key,c,id),info),c.action,s.url,info);
-if(c.action==='share')return listed(named(await sharePost(root,key,c,id),info),c.action,s.url,info);throw Error('Unsupported post action.');}
+const r=c.action==='like'?await likePost(root,key,s,c,id):c.action==='comment'?await commentPost(root,key,c,id):c.action==='share'?await sharePost(root,key,c,id):null;if(!r)throw Error('Unsupported post action.');
+if(r.performed)r.rec={on:info,comment:r.comment||'',me:who==='browser'?'':who};return listed(named(r,info),c.action,s.url,info);}
 // Feed mode: work down the page the way a person does. Take the first post not handled yet, react/comment in place, then scroll on.
-const feedIgnored=new Set(),told=new Set(),unitDone=new WeakSet(),unitTried=new WeakSet(),lost=new Map();
+const feedIgnored=new Set(),told=new Set(),unitDone=new WeakSet(),unitTried=new WeakMap(),lost=new Map();
 async function closeDialogs(id,s){
  for(let n=0;n<3;n++){const d=D.dialogs().find(x=>D.button(x,'Close'));const v=d?null:D.closeViewer();if(!d&&!v)break;await active(id);(d?D.button(d,'Close'):v).click();await wait(600);}
  // A post dialog can change the address bar; step back so the feed (and its scroll position) is still there for the next post.
@@ -189,11 +197,16 @@ async function feedRun(s,c,id,seen){
    const u=D.items(rows).find(u=>!unitDone.has(u)&&!(o&&u.contains(o.row))&&(!o||u.compareDocumentPosition(o.row)&Node.DOCUMENT_POSITION_FOLLOWING));
    if(u){
     const mine=rows.filter(r=>u.contains(r.row)).map(r=>D.rowKey(r));if(mine.some(k=>seen.has(k)||told.has(k))){unitDone.add(u);continue;}
-    if(!unitTried.has(u)){unitTried.add(u);u.scrollIntoView({block:'center',behavior:'instant'});for(let n=0;n<(D.isPost(u)?12:3);n++){await wait(500);await active(id);if(D.feedRows().some(r=>u.contains(r.row)))break;}continue;}
+    const tries=unitTried.get(u)||0;
+    // Two looks. For the second one the post is scrolled away and back, so that Facebook draws it again, and its buttons are searched in another way.
+    if(tries<(D.isPost(u)?2:1)){
+     unitTried.set(u,tries+1);if(tries){T('Second look for the Like button');window.scrollBy({top:innerHeight*1.5,behavior:'instant'});await wait(900);if(!u.isConnected)continue;(D.helped??=[]).push(u);if(D.helped.length>40)D.helped.shift();}
+     u.scrollIntoView({block:'center',behavior:'instant'});for(let n=0;n<(D.isPost(u)?12:3);n++){await wait(500);await active(id);if(D.feedRows().some(r=>u.contains(r.row)))break;}continue;
+    }
     unitDone.add(u);if(!D.isPost(u)){T('Not a post, left out:',D.describeControls(u)||'no controls');continue;}
     await D.unveil(u);const what=D.unitName(u),k='over:'+what;if(!u.isConnected||seen.has(k)||seen.has('ad:'+what)||told.has(k)){T('Post left out again',what);continue;}
     told.add(k);T('Post without a usable Like button',what,'| header:',D.headerShape(u),'| controls:',D.describeControls(u));
-    return{key:k,url:s.url,message:'Skipped: '+what+(D.isAd(u)?' is an ad.':': its Like button was not found.')};
+    return{key:k,url:s.url,message:'Skipped: '+what+(D.isAd(u)?' is an ad.':': its Like button was not found, also at a second look.')};
    }
   }
   if(!o){
@@ -216,9 +229,8 @@ async function feedRun(s,c,id,seen){
   const url=[...cur.box.querySelectorAll('a[href]')].map(a=>S.postURL(a.href)).find(Boolean)||s.url,alias=S.pageKey(url)===S.pageKey(s.url)?null:S.pageKey(url);
   // The same post drawn again under another name.
   if(alias&&alias!==key&&seen.has(alias)){feedIgnored.add(key);told.add(key);continue;}
-  const author=D.author(cur.box);
-  if(author&&AuroraEngine.excluded(author,'',c))return{key,url,message:'Skipped: excluded post author.'};
   const after=ad(cur.box);if(after){if(after.again)continue;return after;}
+  const left=leftOut(cur.box,c);if(left)return{...left,key,alias,url};
   // In the home feed a post that still shows no address of its own may be an ad whose label Facebook hides. Better to leave it out.
   if(c.mode==='home'){T('Header',D.headerShape(cur.box));if(S.pageKey(url)===S.pageKey(s.url)){feedIgnored.add(key);told.add(key);const what=D.postInfo(cur.box)||'a post',k='nolink:'+what;if(seen.has(k)||feedIgnored.has(k))continue;feedIgnored.add(k);return{key:k,url:s.url,message:'Skipped: '+what+' has no direct link, so it may be an ad.'};}}
   const who=D.actor()||'browser',pk=S.pageKey(url)===S.pageKey(s.url)?key:S.pageKey(url);
@@ -238,6 +250,7 @@ async function feedRun(s,c,id,seen){
     const b=D.reactionButton(find()?.row);if(b&&D.reacted(b)===true)return{key,url,performed:true,message:'Reacted to post (could not confirm it is '+c.reaction+'; check Facebook).'};return{key,url,message:'Skipped: reaction click was sent but could not be confirmed. Check this post on Facebook.'};}
    throw e;
   }finally{if(c.action!=='like')await closeDialogs(id,s);}
+  if(r.performed)r.rec={on:info,comment:r.comment||'',me:D.actor()||''};
   const out=listed(named(r,info),c.action,S.pageKey(url)===S.pageKey(s.url)?'':url,info);if(out.preview&&!out.items?.[0]?.url)out.message+=' (no direct link)';if(c.mode==='home')out.shape=D.headerShape(find()?.box||cur.box);return{...out,key,alias,url};
  }
  return{end:true,message:'Stopped after scrolling 120 times without finishing this feed.'};
@@ -251,9 +264,11 @@ async function health(page){
  const w=D.warning();if(w){add('Facebook page',false,w);return rows;}
  if(page==='home'){
   const es=/^es/i.test(document.documentElement.lang);add('Language',true,es?'Spanish (new: preview first and read the results; sharing and group posts need English)':'');
-  await look(()=>D.feedRows().length,15000);const r=D.feedRows(),any=re=>r.some(o=>D.ownControls(o.row).some(e=>re.test(D.text(e))));
+  await look(()=>D.feedRows().length,15000);const r=D.feedRows();
   add('Find posts',r.length>0,r.length?r.length+' found':D.probe());if(!r.length)return rows;
-  add('Like button',r.some(o=>D.reacted(o.like)!==null));add('Comment button',r.some(o=>D.field(o.row))||any(/^(Comment|Leave a comment|Write a comment)/i));{const re=/^(Share|Send this to friends)/i,ok=await look(()=>D.feedRows().some(o=>D.ownControls(o.row).some(e=>re.test(D.text(e)))),6000);add('Share button',!!ok,ok?'':'Buttons seen: '+[...new Set(D.feedRows().flatMap(o=>D.ownControls(o.row).map(e=>D.text(e).slice(0,40))))].slice(0,8).join(' | '));}
+  // A post at the top can be only half drawn: every button gets a second try, one screen further down.
+  const twice=async fn=>{for(let n=0;n<2;n++){if(await look(fn,6000))return true;if(!n){D.advance(D.feedRows());await wait(1500);}}return false;};
+  add('Like button',await twice(()=>D.feedRows().some(o=>D.reacted(o.like)!==null)));add('Comment button',await twice(()=>D.feedRows().some(o=>D.field(o.row)||D.ownControls(o.row).some(e=>/^(Comment|Leave a comment|Write a comment)/i.test(D.text(e))))));{const re=/^(Share|Send this to friends)/i,ok=await twice(()=>D.feedRows().some(o=>D.ownControls(o.row).some(e=>re.test(D.text(e)))));add('Share button',!!ok,ok?'':'Buttons seen: '+[...new Set(D.feedRows().flatMap(o=>D.ownControls(o.row).map(e=>D.text(e).slice(0,40))))].slice(0,8).join(' | '));}
  }else if(page==='joins'){const n=()=>[...document.querySelectorAll('a[href*="/groups/"]')].filter(a=>S.groupURL(a.href)).length;await look(()=>n()>0,10000);add('List of groups',n()>0,n()?'':'No groups were found. This is normal if you have not joined any.');}
  else if(page==='group'){const l=await look(()=>globalThis.AuroraGroupPost?.launcher(),12000);add('Post box of a group',!!l,l?'':'The “Write something…” box was not found in the first group of your list.');}
  return rows;

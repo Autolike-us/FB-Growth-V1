@@ -98,21 +98,30 @@ const D=globalThis.AuroraDOM={
   }
   // The post box is the largest ancestor that holds this action bar and no other post's: it carries the author, text and permalink.
   const out=cands.map(o=>{let box=o.row;for(let p=o.row.parentElement,i=0;p&&p!==document.body&&i<14;p=p.parentElement,i++){if(cands.some(x=>x!==o&&p.contains(x.row)))break;if(p.matches('[role="feed"],[role="main"],main'))break;box=p;if(p.matches('[role="article"]'))break;}return{...o,box};});
+  // Second way in, for a post whose Like button the usual look missed (see content.js).
+  for(const box of this.helped||[]){if(!box.isConnected||out.some(o=>box.contains(o.row)||o.row.contains(box)))continue;const h=this.rescue(box);if(h)out.push({...h,box});}
   return out.filter(o=>this.visible(o.row)).sort((a,b)=>a.row.getBoundingClientRect().top-b.row.getBoundingClientRect().top);
+ },
+ // The letters of an element in the order in which they are seen, without hidden ones.
+ drawn(e){const r=e.getBoundingClientRect(),out=[];const w=document.createTreeWalker(e,NodeFilter.SHOW_TEXT);for(let n;(n=w.nextNode());){const p=n.parentElement,cs=getComputedStyle(p);if(cs.display==='none'||cs.visibility==='hidden'||cs.opacity==='0')continue;for(let i=0;i<n.data.length;i++){const g=document.createRange();g.setStart(n,i);g.setEnd(n,i+1);const q=g.getBoundingClientRect();if(q.width&&q.top<r.bottom-1&&q.bottom>r.top+1&&q.left>=r.left-1&&q.right<=r.right+1)out.push([q.left,n.data[i]]);}}return out.sort((a,b)=>a[0]-b[0]).map(x=>x[1]).join('');},
+ // Looks for the Like button of this one post by any labelled control, and only accepts it next to a Comment or Share button.
+ rescue(box){
+  const like=this.looseLike(box);if(!like||like.closest('[role="dialog"]')||/^Change /i.test(this.text(like)))return null;
+  for(let p=like.parentElement;p&&box.contains(p);p=p.parentElement){const t=[...p.querySelectorAll('[role="button"],button,[aria-label]')].filter(e=>!like.contains(e)&&this.visible(e)&&!e.closest('[aria-label*="Comment by" i],[aria-label^="Comentario de" i],[aria-label^="Respuesta de" i]')).map(e=>this.text(e));if(t.some(x=>/^(?:Comments?|Leave a comment|Share|Send this to friends)$/i.test(x)))return{row:p,like};}
+  return null;
  },
  // An advert in the home feed: "Ad" or "Sponsored" in the post's header. Facebook sometimes draws that word with separate, shuffled or hidden letters, so read it the way the eye does.
  isAd(box){
   if(!box)return false;const AD=/^(ad|sponsored|publicidad|patrocinado|anuncio|sponsorisé|publicité)$/i,top=box.getBoundingClientRect().top;
   const clean=t=>String(t||'').replace(/[\u200b-\u200f\u2060\ufeff\u034f]/g,'').replace(/[·•\s]+/g,' ').trim();
   if([...box.querySelectorAll('a[href*="/ads/about"]')].some(e=>this.visible(e)))return true;
-  const drawn=e=>{const r=e.getBoundingClientRect(),out=[];const w=document.createTreeWalker(e,NodeFilter.SHOW_TEXT);for(let n;(n=w.nextNode());){const p=n.parentElement,cs=getComputedStyle(p);if(cs.display==='none'||cs.visibility==='hidden'||cs.opacity==='0')continue;for(let i=0;i<n.data.length;i++){const g=document.createRange();g.setStart(n,i);g.setEnd(n,i+1);const q=g.getBoundingClientRect();if(q.width&&q.top<r.bottom-1&&q.bottom>r.top+1&&q.left>=r.left-1&&q.right<=r.right+1)out.push([q.left,n.data[i]]);}}return out.sort((a,b)=>a[0]-b[0]).map(x=>x[1]).join('');};
   for(const e of box.querySelectorAll('a,span,use')){
    if(e.closest('[data-ad-preview="message"],[data-ad-comet-preview="message"],[aria-label*="Comment by" i],[aria-label^="Comentario de" i],[aria-label^="Respuesta de" i],h2,h3,h4'))continue;
    const r=e.getBoundingClientRect();if(r.top-top>130||(e.localName!=='use'&&!this.visible(e)))continue;
    if(e.localName==='use'){const id=(e.getAttribute('href')||e.getAttribute('xlink:href')||'').replace(/^#/,'');if(id&&AD.test(clean(document.getElementById(id)?.textContent)))return true;continue;}
    const named=[e.getAttribute('aria-label'),...(e.getAttribute('aria-labelledby')||'').split(/\s+/).filter(Boolean).map(id=>document.getElementById(id)?.textContent)];
    if([e.innerText,...named].some(t=>AD.test(clean(t))))return true;
-   if(e.childElementCount&&e.textContent.length<200&&AD.test(clean(drawn(e))))return true;
+   if(e.childElementCount&&e.textContent.length<200&&AD.test(clean(this.drawn(e))))return true;
   }
   return false;
  },
@@ -216,12 +225,19 @@ const D=globalThis.AuroraDOM={
   return (row.length?row:outer)[0]||null;
  },
  // "NASA’s post “Today we launched…”": who wrote this post and how it starts, so a person can check the target before going live.
- postInfo(box){
-  if(!box)return'';const own=e=>this.visible(e)&&!e.closest('[aria-label*="Comment by" i],[aria-label^="Comentario de" i],[aria-label^="Respuesta de" i],[aria-label*="Reply by" i],[data-testid*="comment" i]'),tidy=t=>String(t||'').replace(/\s+/g,' ').trim();
+ writer(box){
+  if(!box)return{who:'',what:'post',url:null};const own=e=>this.visible(e)&&!e.closest('[aria-label*="Comment by" i],[aria-label^="Comentario de" i],[aria-label^="Respuesta de" i],[aria-label*="Reply by" i],[data-testid*="comment" i]'),tidy=t=>String(t||'').replace(/\s+/g,' ').trim();
   let who='',what='post';
   for(const e of box.querySelectorAll('[role="button"][aria-label],button[aria-label]')){if(!own(e))continue;const m=tidy(e.getAttribute('aria-label')).match(/^(?:React with \w+ to|Remove \w+(?: reaction)? from|Change \w+ reaction on|Comment on) (.+?)['’]s? (post|reel|video|photo)\b/i);if(m){who=m[1];what=m[2].toLowerCase();break;}const es=globalThis.AuroraWords?.on()&&AuroraWords.owner(e.getAttribute('aria-label'));if(es){who=es.who;what=es.what;break;}}
-  if(!who){const a=[...box.querySelectorAll('h2 a[href],h3 a[href],h4 a[href],strong a[href],a[data-profile-link]')].find(e=>own(e)&&S.profileURL(e.href)&&tidy(e.innerText));who=tidy(a?.innerText);}
-  const said=[...box.querySelectorAll('[data-ad-preview="message"],[data-ad-comet-preview="message"],div[dir="auto"]')].filter(e=>own(e)&&!e.closest('h2,h3,h4,[role="button"],a')).map(e=>tidy(e.innerText).replace(/\s*…?\s*(?:See more|Ver más|See original|Ver original)(?:\s*·.*)?$/,'…').replace(/\s*·\s*(?:See original|Ver original|Rate this|Calificar).*$/,'')).find(t=>t.length>3&&t!==who&&!/^facebook$/i.test(t))||'';
+  // Inside groups the author's link is /groups/…/user/<number>.
+  const link=a=>{const m=(AuroraSelectors.url(a.href)?.pathname||'').match(/^\/groups\/[^/]+\/user\/(\d+)/);return m?'https://www.facebook.com/profile.php?id='+m[1]:S.profileURL(a.href);};
+  const a=[...box.querySelectorAll('h2 a[href],h3 a[href],h4 a[href],strong a[href],a[data-profile-link]')].find(e=>own(e)&&link(e)&&tidy(e.innerText));
+  return{who:who||tidy(a?.innerText),what,url:a?link(a):null};
+ },
+ // The first words of the post itself.
+ said(box,who=''){const own=e=>this.visible(e)&&!e.closest('[aria-label*="Comment by" i],[aria-label^="Comentario de" i],[aria-label^="Respuesta de" i],[aria-label*="Reply by" i],[data-testid*="comment" i]'),tidy=t=>String(t||'').replace(/\s+/g,' ').trim();return [...box.querySelectorAll('[data-ad-preview="message"],[data-ad-comet-preview="message"],div[dir="auto"]')].filter(e=>own(e)&&!e.closest('h2,h3,h4,[role="button"],a')).map(e=>tidy(e.innerText).replace(/\s*…?\s*(?:See more|Ver más|See original|Ver original)(?:\s*·.*)?$/,'…').replace(/\s*·\s*(?:See original|Ver original|Rate this|Calificar).*$/,'')).find(t=>t.length>3&&t!==who&&!/^facebook$/i.test(t))||'';},
+ postInfo(box){
+  if(!box)return'';const {who,what}=this.writer(box),said=this.said(box,who);
   if(!who&&!said)return'';
   return(who?who.slice(0,60)+'’s '+what:'a '+what)+(said?' “'+said.slice(0,70).replace(/…$/,'')+(said.length>70||said.endsWith('…')?'…':'')+'”':' (no text)');
  },

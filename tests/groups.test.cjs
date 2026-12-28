@@ -51,7 +51,7 @@ if(!part){const {spawn}=require('node:child_process'),names=new Set();
 }else (async()=>{const browser=await chromium.launch({executablePath:process.env.CHROMIUM_PATH||'/usr/bin/chromium',headless:true,args:['--no-sandbox','--no-proxy-server']});
 try{
  const ctx=await browser.newContext({viewport:{width:1200,height:900}}),pg=await ctx.newPage();pg.on('pageerror',e=>{throw e;});
- const open=async(html,url='https://www.facebook.com/groups/bakers/')=>{await pg.unroute('**/*');await pg.route('**/*',r=>r.fulfill({contentType:'text/html; charset=utf-8',body:html}));await pg.goto(url);await pg.addScriptTag({content:MOCK});for(const f of ['selectors.js','engine.js','dom.js','comments.js','content.js','groupposts.js'])await pg.addScriptTag({content:read(f)});};
+ const open=async(html,url='https://www.facebook.com/groups/bakers/')=>{await pg.unroute('**/*');await pg.route('**/*',r=>r.fulfill({contentType:'text/html; charset=utf-8',body:html}));await pg.goto(url);await pg.addScriptTag({content:MOCK});for(const f of ['selectors.js','engine.js','dom.js','facts.js','comments.js','content.js','groupposts.js'])await pg.addScriptTag({content:read(f)});};
  const send=(m)=>pg.evaluate(m=>new Promise(r=>{let done=false;for(const f of listeners){const ret=f(m,{id:'extension',url:'chrome-extension://extension/dashboard.html'},x=>{if(!done){done=true;r(x);}});if(ret===true)break;}}),m);
  const step=(kind,over={},cfgOver={})=>send({action:'step',jobId:'test',step:{kind,url:'https://www.facebook.com/groups/bakers/',label:'Bread Bakers',gid:'bakers',text:'Fresh sourdough Saturday! Pre-order by Friday 6pm.',...over},config:{action:'post',dry:false,postMode:'assist',mode:'groups',exclude:[],perUser:1,limit:2,...cfgOver}});
  const model=()=>pg.evaluate(()=>({model:window.model,dom:(document.querySelector('[role=textbox]')||{}).textContent,presses:window.presses,dialogs:document.querySelectorAll('[role=dialog]').length}));
@@ -65,6 +65,7 @@ try{
  await pg.evaluate(()=>document.getElementById('postbtn').click());await pg.waitForTimeout(600);r=await step('gpost');
  check('assisted: after the person presses Post the step confirms the post appeared and counts it',r.performed===true&&/Posted in Bread Bakers/.test(r.message)&&(await model()).presses===1);
  check('assisted: a confirmed receipt is saved so the same text is never posted to this group twice',await pg.evaluate(()=>Object.keys(data.receipts).some(k=>/^post:bakers:/.test(k)&&data.receipts[k].status==='confirmed')));
+ check('the post is remembered for Group results and for the list of real actions',r.rec.groups[0].name==='Bread Bakers'&&!r.rec.pending&&await pg.evaluate(()=>data.groupPosts.length===1&&data.groupPosts[0].gid==='bakers'));
  r=await step('gpost');check('the same text is skipped the next time, not posted again',!r.performed&&/already posted or tried/.test(r.message));
  // assisted, closed without posting
  await open(GROUP());await step('gpost');await pg.evaluate(()=>document.getElementById('closebtn').click());r=await step('gpost');
@@ -171,6 +172,7 @@ document.addEventListener('click',e=>{if(e.target.closest('#sharebtn')&&!documen
  await open(SHAREPAGE(),REEL);await sstep();await pg.evaluate(()=>document.getElementById('closebtn').click());r=await sstep();
  check('share, assisted: closing the box skips this share and counts nothing',!r.performed&&/no share was confirmed/.test(r.message));
  await open(SHAREPAGE('PENDING'),REEL);await sstep();await pg.evaluate(()=>document.getElementById('postbtn').click());await pg.waitForTimeout(600);r=await sstep();
+ check('share: waiting for the admins is part of the record',r.rec.pending===true&&r.rec.groups[0].name==='Bread Bakers'&&await pg.evaluate(()=>data.groupPosts.length===1&&data.groupPosts[0].item==='post:111'));
  check('share: a group that holds posts for admins is reported as sent to the admins, and remembered',r.performed&&/admins must approve/.test(r.message)&&await pg.evaluate(()=>data.gpFlags.bakers.approval===true));
  await open(SHAREPAGE(),REEL);r=await sstep({},{postMode:'auto'});
  check('share, automatic: presses Post once and confirms the share',r.performed===true&&(await smodel()).presses===1&&/Shared to Bread Bakers/.test(r.message));

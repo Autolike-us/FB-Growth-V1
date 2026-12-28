@@ -49,6 +49,11 @@ Slow start is on by default: at most 10 live actions a day in week 1, then 15, 2
 
 After a preview (all actions except posting and sharing to groups) the studio lists what Aurora would do. Untick what you do not want, change a comment if you like, then press **Do these** twice. Only the ticked lines are done.
 
+## Reading pages (1.7.0)
+Reply helper, My posts, Group results and Customer finder open pages one after another in the Facebook tab and only read them. They never like, write, send or post. What they find stays in this browser. Files: `readown.js` reads the pages, `facts.js` reads numbers, dates and words, `replies.js` suggests answers from fixed rules, `more.js` draws the pages in the dashboard.
+
+Limits: Facebook decides which comments and posts it shows. The lists of waiting, declined and removed posts are read from each group's own “Your content” pages; when a page does not open, Aurora says so. The Reply helper works on your own profile and on Pages you run, in the browser. It does not use Meta's API.
+
 ## Verification and practical limits
 
 30 planning/worker tests and 60 offline Chromium DOM/UI checks passed during development. Fixtures cover every action, no-action preview, nested comment controls, duplicate/uncertain sends, warning detection, input validation, caps, pause/resume/restart and live confirmation. Chrome APIs and Facebook page URLs/layouts are simulated in these tests. They do **not** establish live Facebook compatibility or installed-extension verification. Facebook's changing React controls, dialogs and layouts may require selector updates; actions pause when confirmation cannot be established. Start with one intended target in Preview, then one intended live action.

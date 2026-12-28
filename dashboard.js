@@ -1,4 +1,4 @@
-const $=id=>document.getElementById(id); const fields=['action','reaction','comment','commentMany','mode','target','perUser','limit','delay','dailyCap','exclude','dry'];
+const $=id=>document.getElementById(id); const fields=['action','reaction','comment','commentMany','mode','target','perUser','limit','delay','dailyCap','exclude','maxAge','dry'];
 const hints={users:'Exact usernames or full page/profile links, separated by commas or new lines. Search names are not accepted.',groups:'Exact group IDs, slugs or full /groups/ links, separated by commas or new lines.',hashtag:'One hashtag (like #travel) or its hashtag link.',posts:'Full post links, separated by commas or new lines.',reels:'Full reel or video links, separated by commas or new lines.',home:'Works down your own Facebook home feed, top to bottom: reacts, comments or shares the posts it finds. No target needed.',market:'A search word (like bike). Visits the Marketplace search for it.'};
 function settings(){const o=Object.fromEntries(fields.map(k=>[k,$(k).type==='checkbox'?$(k).checked:$(k).value]));return o;}
 let licenseOk=true,jobActive=false;const canRun=()=>licenseOk||$('dry').checked,refreshStart=()=>{$('start').disabled=jobActive||!canRun();};
@@ -134,7 +134,7 @@ function paintSummary(){
  const tag=document.createElement('b');tag.textContent=dry?'PREVIEW':'LIVE';
  el.append(tag,' · '+verb+' '+($('mode').value==='home'&&!['follow','unfollow','friend','join'].includes(action)?'your home feed':n?n+' target'+(n===1?'':'s'):'—  add a target to begin')+(home?' · up to '+limit+' posts':n&&post&&!direct?' · up to '+perUser+' each':'')+' · every ~'+delay+'s'+(eta?' · '+eta:''));
  $('paceSum').textContent=(post&&!direct&&!home?perUser+' per target · ':'')+'limit '+limit+' · every '+delay+'s · cap '+(cap>0?cap:'off');
- const ex=$('exclude').value.split(/[,\n]+/).map(s=>s.trim()).filter(Boolean).length;$('advSum').textContent=ex?'excluding '+ex:'none set';
+ const ex=$('exclude').value.split(/[,\n]+/).map(s=>s.trim()).filter(Boolean).length;{const old=['like','comment','share'].includes($('action').value);$('maxAgeRow').hidden=!old;const age=old?Number($('maxAge').value)||0:0;$('advSum').textContent=[ex?'excluding '+ex:'',age?'posts of the last '+age+' day'+(age===1?'':'s'):''].filter(Boolean).join(' · ')||'none set';}
 }
 function paintAll(){paintTargetCheck();paintSummary();}
 {const base=updateForm;updateForm=function(){base();paintAll();};}

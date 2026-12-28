@@ -1,5 +1,25 @@
 # Changelog
 
+## 1.7.0 — Know your groups, answer your customers
+First, more careful:
+- Home feed: a post whose Like button is not found gets a second look. It is scrolled away and back, and its buttons are searched in another way. Ads stay ads.
+- Check Facebook: every button gets a second try before it says “Problem”.
+- Share to groups: a post with several photos is one line in “Load my posts”.
+- A member who writes “pending approval” in a post is no longer mistaken for a message from Facebook.
+
+New:
+- Group notes: for each group, whether selling is allowed, on which days, and a note of your own. Aurora warns you when today is not a selling day and unticks those groups with one click.
+- Group results: which of your posts in a group are published, waiting, declined or removed, with reactions and comments. What cannot be read is shown as “—”, never as zero.
+- Groups to think about: groups that forbid promotion, are quiet, or do not publish your posts, with the reason. You decide.
+- A text for each group: write each one yourself, or edit the suggested ones. Live posting asks you to confirm that you read them all.
+- Reply helper: new comments on your own profile or Page, with a suggested answer. You approve, paste and send it.
+- Lead list: people who wrote “price”, “info” or your own words, with a CSV.
+- Customer finder: people in your own groups who ask for something you offer.
+- My posts: your best posts by reactions, comments and shares, with a CSV.
+- Never touch: friends, customers and competitors that every task leaves alone.
+- What Aurora really did: every real action with date, person or group, text and result, with a CSV.
+- Skip posts older than a number of days.
+
 ## 1.6.4 — Waits longer for the Like button
 - Home feed: Aurora waits up to 6 seconds for a post's buttons before it leaves the post out.
 
