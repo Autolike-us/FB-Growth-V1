@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.7.3 — One line for each post
+- My best posts lists a post with a photo once, not once for the post and once for the photo.
+- A post with only a link shows the title of that link. Shared posts that are gone and the “Born on” event are left out of My best posts and Load my posts.
+
 ## 1.7.2 — Looks further down
 - Load my posts goes on to the end of your profile (up to about a minute), also when many reels come first.
 - My best posts reads your 30 newest posts, and shows 0 when a post has no reactions.

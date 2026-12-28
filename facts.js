@@ -15,6 +15,10 @@ globalThis.AuroraFacts={
  words:t=>[...new Set(String(t||'').split(/[,\n]+/).map(x=>x.trim()).filter(Boolean))].slice(0,40),
  // "price" also finds "prices"; accents and capitals do not matter.
  says(text,words){const t=' '+this.plain(text).replace(/[^\p{L}\p{N}]+/gu,' ')+' ';return words.some(w=>{const x=this.plain(w).replace(/[^\p{L}\p{N}]+/gu,' ').trim();return !!x&&['','s','es','n'].some(end=>t.includes(' '+x+end+' '));});},
+ // Not worth a line: a shared post that is gone, and the "Born on …" event of a profile. Words of the person's own always count.
+ junk(box,said){const gone=/^(?:This content isn.t available|This post isn.t available|Este contenido no está disponible|Esta publicación no está disponible)/i,s=String(said||'').trim(),t=String(box?.innerText||'').split('\n').map(x=>x.trim());return s&&!gone.test(s)&&!/^(?:Born on|Nació el)\b/i.test(s)&&!/^(?:[A-Za-z]+ \d{1,2}, |\d{1,2} de \p{L}+ de )\d{4}$/u.test(s)?false:t.some(x=>gone.test(x)||/^(?:Born on|Nació el)\b/i.test(x));},
+ // The title of the page or video a post links to.
+ linkTitle(box){for(const a of box?.querySelectorAll('a[href]')||[]){let h='';try{h=new URL(a.href).hostname;}catch{}if(!h||/(^|\.)facebook\.com$/.test(h)&&!/^lm?\.facebook\.com$/.test(h)||a.closest('[aria-label*="Comment by" i],[aria-label^="Comentario de" i]'))continue;const t=String(a.innerText||'').split('\n').map(x=>x.replace(/\s+/g,' ').trim()).find(x=>x.length>=12&&!/^(?:https?:\/\/\S+|[\w.-]+\.[a-z]{2,}(?:\/\S*)?)$/i.test(x));if(t)return t;}return'';},
  fold:t=>String(t||'').normalize('NFKC').toLowerCase().replace(/[^\p{L}\p{N}]+/gu,''),
  MONTHS:{jan:0,ene:0,feb:1,mar:2,apr:3,abr:3,may:4,jun:5,jul:6,aug:7,ago:7,sep:8,oct:9,nov:10,dec:11,dic:11},
  // "3h", "2 d", "Yesterday at 5:03 PM", "May 5", "5 de mayo de 2024" → a moment in time.

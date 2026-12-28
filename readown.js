@@ -17,19 +17,31 @@ function boxes(){
 const addr=b=>{const l=[...b.querySelectorAll('a[href]')].filter(a=>!a.closest(COMMENT)).map(a=>S.postURL(a.href)).filter(Boolean);return l.find(u=>!/\/photo/.test(u))||l[0]||'';};
 const NONE=/no (?:posts?|content|pending|declined|removed|posted)\b[^.\n]{0,40}|nothing (?:to show|here)|haven.t (?:posted|shared)|no hay (?:publicaciones|contenido|nada)|sin publicaciones|aún no (?:hay|has)|todavía no (?:hay|has)/i;
 let round=null;
+// The post itself and its photo have different addresses, and Facebook may draw a card again: one post is one line.
+const PHOTO=/\/photo/;
+function twin(r,b,row){
+ const near=(a,c)=>a==null&&c==null||a!=null&&c!=null&&Math.abs(a-c)<3e5,text=t=>F.fold(t).slice(0,40),group=/\/groups\//.test(location.pathname);
+ const alike=o=>o.who===row.who&&text(o.text)===text(row.text),drawn=r.el.get(b);if(drawn&&alike(drawn))return drawn;
+ return[...r.map.values()].find(o=>{
+  if(!alike(o)||!o.url||!row.url)return false;const shared=o.items.some(i=>row.items.includes(i)),photo=PHOTO.test(o.url)||PHOTO.test(row.url);
+  if(shared&&photo&&(near(o.time,row.time)||o.time==null||row.time==null))return true;
+  return !group&&text(row.text).length>=8&&row.time!=null&&near(o.time,row.time);
+ });
+}
 // Up to about 12 seconds a call; "more" goes on where the last call stopped.
 async function cards(m){
- const until=Date.now()+12000;if(!m.more||!round||round.url!==m.url){round={url:m.url,map:new Map(),asked:new WeakSet(),shapes:new Set(),stale:0,height:0};await look(()=>boxes().length||(m.list&&NONE.test(AuroraGroupPost.outside())),m.list?8000:12000);if(m.list&&!boxes().length&&NONE.test(AuroraGroupPost.outside()))return{rows:[],end:true,empty:true};}
+ const until=Date.now()+12000;if(!m.more||!round||round.url!==m.url){round={url:m.url,map:new Map(),alias:new Map(),el:new WeakMap(),asked:new WeakSet(),shapes:new Set(),stale:0,height:0};await look(()=>boxes().length||(m.list&&NONE.test(AuroraGroupPost.outside())),m.list?8000:12000);if(m.list&&!boxes().length&&NONE.test(AuroraGroupPost.outside()))return{rows:[],end:true,empty:true};}
  const r=round;let end=false;
  while(Date.now()<until){
   await AuroraGroupPost.wakeLinks(r.asked,r.shapes);
   for(const b of boxes()){
-   if(r.map.size>=m.max)break;const url=addr(b),w=D.writer(b),text=D.said(b,w.who),key=url?S.pageKey(url):'t:'+F.fold(w.who+text).slice(0,120);if(key==='t:')continue;
-   const row={url,who:w.who,by:w.url||'',text:F.cut(text,400),time:F.date(b),items:[...new Set([...b.querySelectorAll('a[href]')].filter(a=>!a.closest(COMMENT)).map(a=>S.postURL(a.href)).filter(Boolean).map(u=>S.pageKey(u)))].slice(0,12),...F.numbers(b)},had=r.map.get(key);
+   if(r.map.size>=m.max)break;const url=addr(b),w=D.writer(b),own=D.said(b,w.who),text=own||F.linkTitle(b),key=url?S.pageKey(url):'t:'+F.fold(w.who+text).slice(0,120);if(key==='t:'||!m.list&&F.junk(b,own))continue;
+   const row={url,who:w.who,by:w.url||'',text:F.cut(text,400),time:F.date(b),items:[...new Set([...b.querySelectorAll('a[href]')].filter(a=>!a.closest(COMMENT)).map(a=>S.postURL(a.href)).filter(Boolean).map(u=>S.pageKey(u)))].slice(0,12),...F.numbers(b)};let had=r.map.get(key)||r.alias.get(key);
    if(!had&&row.time==null&&url){await D.unveil(b);row.time=F.date(b);}
    // The same card gets its address a moment later: keep one line.
    if(!had&&url){const t='t:'+F.fold(w.who+text).slice(0,120);if(t!=='t:'&&r.map.has(t))r.map.delete(t);}
-   if(!had)r.map.set(key,row);else for(const k of ['time','likes'])had[k]??=row[k];
+   if(!had&&(had=twin(r,b,row))){r.alias.set(key,had);if(!had.url||PHOTO.test(had.url)&&!PHOTO.test(row.url))had.url=row.url;had.items=[...new Set([...had.items,...row.items])].slice(0,12);}
+   if(!had)r.map.set(key,row);else for(const k of ['time','likes'])had[k]??=row[k];r.el.set(b,had||row);
   }
   if(r.map.size>=m.max){end=true;break;}
   const page=document.scrollingElement,h=page.scrollHeight;r.stale=h===r.height&&scrollY+innerHeight>=h-60?r.stale+1:0;r.height=h;if(r.stale>=(r.map.size?4:3)){end=true;break;}

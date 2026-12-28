@@ -1,4 +1,4 @@
-You are testing my Chrome extension, Aurora Facebook Studio 1.7.2 TEST, on my real Facebook account. This build is preview only.
+You are testing my Chrome extension, Aurora Facebook Studio 1.7.3 TEST, on my real Facebook account. This build is preview only.
 
 RULES
 - Never post, comment, react, follow, add a friend, join, leave, share or message, and never press Facebook's own buttons for these.
@@ -13,9 +13,8 @@ Open https://www.facebook.com/ in one tab, in English, and stay in that tab. The
 You may read the box with JavaScript: document.getElementById('aurora-tester').shadowRoot.getElementById('status').textContent (also 'results', 'groups', 'items', 'in', and .value for 'report').
 If STATUS is PAUSED: copy the MESSAGE and the debug report, press Stop, then go to the next check.
 
-CHECKS (only these 2; first look if the panel shows version 1.7.2)
-1. My posts: press "Load my posts" (it scrolls for up to 90 seconds). Expect my posts that are not reels, such as the YouTube link from November 1 and the shared photos from October, and none that a friend posted to me.
-2. Best posts: press "Read my best posts" (up to 3 minutes). Expect DONE and up to 30 lines, best ones first. My two posts with 2 likes (October 31 and November 1) must show 2 if they are in the list, and a post without reactions must show 0. Compare 3 lines with the posts themselves.
+CHECKS (only this one; first look if the panel shows version 1.7.3)
+1. Best posts: press "Read my best posts" (up to 3 minutes). Expect DONE and each of my posts only once: no two lines for the same post, also not for the shared photos of October 14 and 19. The YouTube post must show the title of the video. "This content isn't available right now" and "Born on …" must not be in the list, so expect about 20 lines. Then press "Load my posts": those two must be gone there too.
 
 REPORT
 One line for each check: number, PASS / FAIL / NOT DONE, and the final MESSAGE word for word.

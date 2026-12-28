@@ -438,6 +438,7 @@ async function listItems(kind,onProgress){
    if(kind==='reel'&&!img&&!a.querySelector('video'))continue;
    const said=kind==='post'&&art?norm([...art.querySelectorAll('[data-ad-preview="message"],[data-ad-comet-preview="message"],div[dir="auto"]')].filter(e=>D.visible(e)&&!e.closest('h2,h3,h4,[role="button"],[aria-label*="Comment by" i],[aria-label^="Comentario de" i],[aria-label^="Respuesta de" i]')).map(e=>e.innerText).find(t=>norm(t).length>3&&!/^facebook$/i.test(norm(t)))):'';
    let title=(said||norm((String(art?.innerText||'').split('\n').find(l=>l.trim().length>3&&!/^(like|comment|share|facebook$|\d)/i.test(l.trim())&&!(kind==='post'&&[...(art?.querySelectorAll('h2,h3,h4')||[])].some(h=>norm(h.innerText)===norm(l))))||a.getAttribute('aria-label')||img?.alt||'')));title=AuroraFacts.cut(title,70);
+   if(kind==='post'&&art){const own=D.said(art);if(AuroraFacts.junk(art,own)){others.add(key);continue;}const t=!own&&AuroraFacts.linkTitle(art);if(t)title=AuroraFacts.cut(t,70);}
    if(GENERIC_T.test(title)||/ready to view/i.test(title))title='';
    map.set(key,{url:pu,photo:/\/photo/.test(pu),kind,title:title||(isReel?'Reel '+(map.size+1):'Post '+(map.size+1)),thumb:String(img?.src||'').slice(0,500)});}};
  const wake=async()=>{const w=await wakeLinks(asked,shapes);cards=Math.max(cards,w.cards);woken+=w.woken;};
