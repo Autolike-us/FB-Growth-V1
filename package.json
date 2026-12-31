@@ -13,6 +13,8 @@
     "test:today": "node tests/today.test.cjs",
     "package": "node scripts/package.cjs",
     "package:tester": "node scripts/package.cjs --tester",
+    "package:store": "node scripts/package.cjs --store",
+    "test:store": "node tests/store_build.test.cjs",
     "package:dev": "node scripts/package.cjs --dev",
     "test:license-ui": "node tests/license_ui.test.cjs",
     "test:new": "node tests/newparts.test.cjs"

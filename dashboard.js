@@ -4,7 +4,10 @@ function settings(){const o=Object.fromEntries(fields.map(k=>[k,$(k).type==='che
 let licenseOk=true,jobActive=false;const canRun=()=>licenseOk||$('dry').checked,refreshStart=()=>{$('start').disabled=jobActive||!canRun();};
 function notice(s){$('notice').textContent=s;}
 async function send(action,data={}){try{if(action==='resume'){const {job}=await chrome.storage.local.get('job');if(!job?.config.dry&&job?.config.action==='like'&&job.config.reaction!=='Like'&&!await chrome.permissions.contains({permissions:['debugger']}))throw Error('Native mouse input permission is required to resume this reaction.');}const r=await chrome.runtime.sendMessage({action,...data});if(!r?.ok)throw Error(r?.error||'No response');notice(r.message||'Saved.');await render();return true;}catch(e){notice(e.message);return false;}}
+// The Chrome Web Store build has no debugger permission: it offers Like only, because the other reactions need native mouse input.
+if(!(chrome.runtime.getManifest?.().permissions||['debugger']).includes('debugger'))for(const o of [...$('reaction').options])if(!o.value.endsWith('Like'))o.remove();
 function updateForm(){
+ if($('reaction').selectedIndex<0)$('reaction').selectedIndex=0;
  const action=$('action').value;
  for(const option of $('mode').options)option.disabled=option.value==='market'||(option.value==='home'&&!['like','comment','share'].includes(action))||(action==='join'&&option.value!=='groups')||(['follow','unfollow','friend'].includes(action)&&option.value!=='users');
  if(action==='join')$('mode').value='groups';if(['follow','unfollow','friend'].includes(action))$('mode').value='users';if($('mode').selectedOptions[0]?.disabled)$('mode').value='users';
